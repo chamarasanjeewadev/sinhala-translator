@@ -8,7 +8,8 @@ import {
 
 describe("api billing", () => {
   it("converts audio tokens to seconds", () => {
-    expect(secondsFromAudioTokens(3200)).toBe(100);
+    expect(secondsFromAudioTokens(2500)).toBe(100);
+    expect(secondsFromAudioTokens(1500)).toBe(60);
     expect(secondsFromAudioTokens(undefined)).toBeNull();
     expect(secondsFromAudioTokens(null)).toBeNull();
     expect(secondsFromAudioTokens(0)).toBeNull();

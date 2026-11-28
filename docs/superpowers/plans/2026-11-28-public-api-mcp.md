@@ -14,7 +14,7 @@
 
 - Runtime: Workers — `fetch` + Web Crypto only; no new npm dependencies.
 - Key format `hv_live_` + 32 base62 chars; store SHA-256 hex only; show plaintext once.
-- Caller never supplies duration. Billing = ceil(audioSeconds / 60), min 1. audioSeconds = Gemini AUDIO prompt tokens ÷ 32.
+- Caller never supplies duration. Billing = ceil(audioSeconds / 60), min 1. audioSeconds = Gemini AUDIO prompt tokens ÷ 25 (generateContent reports 25 tokens/s; measured 2026-11-28).
 - Credits only via `deduct_n_credits(p_user_id, p_amount, p_description)` (service role has EXECUTE; verified live 2026-11-28). Do not alter `credit_transactions` types.
 - Max upload/URL body 15 MB (15 * 1024 * 1024 bytes). Allowed MIME = the `ALLOWED_MIME_TYPES` set in `src/app/api/transcribe/full/route.ts` (move it to a shared export; route keeps behaviour).
 - `gemini_usage` rows: `feature = 'transcription'`, `client = 'api'` (or `'mcp'`).
@@ -82,7 +82,7 @@
   - `creditsForSeconds(seconds: number): number` = `Math.max(1, Math.ceil(seconds / 60))`.
   Byte rates (bytes/sec) — max / typical: ogg, webm 8000 / 2000; mp3, mpeg, mp4, m4a, x-m4a, aac 32000 / 8000; wav, x-wav 64000 / 32000; flac 96000 / 32000; unknown 64000 / 8000.
 
-- [ ] **Step 1: Failing tests:** `secondsFromAudioTokens(3200)` → 100; `(undefined)` → null; `(0)` → null. `creditsForSeconds(0)` → 1, `(60)` → 1, `(61)` → 2. `minSecondsFromBytes(800_000,"audio/ogg")` → 100; `typicalSecondsFromBytes(200_000,"audio/ogg")` → 100; MIME with params (`"audio/ogg; codecs=opus"`) handled.
+- [ ] **Step 1: Failing tests:** `secondsFromAudioTokens(2500)` → 100; `(undefined)` → null; `(0)` → null. `creditsForSeconds(0)` → 1, `(60)` → 1, `(61)` → 2. `minSecondsFromBytes(800_000,"audio/ogg")` → 100; `typicalSecondsFromBytes(200_000,"audio/ogg")` → 100; MIME with params (`"audio/ogg; codecs=opus"`) handled.
 - [ ] **Step 2: Run** `npx vitest run src/lib/__tests__/api-billing.test.ts` → FAIL.
 - [ ] **Step 3: Implement** both files.
 - [ ] **Step 4: Run** tests → PASS; `npx tsc --noEmit -p .` → no new errors.
@@ -122,7 +122,7 @@
 
 Flow: rate limit `api:<keyId>` (429 `rate_limited`) → load `profiles.credits` → if `credits < creditsForSeconds(minSecondsFromBytes(...))` → 402 `insufficient_credits` → transcribe with retries (same as `full` route: `wholeFile: true`, `timeoutMs: 300_000`, admin model config, `apiKey: process.env.GOOGLE_CLOUD_API_KEY`) → seconds = `secondsFromAudioTokens(usage.audioTokens) ?? typicalSecondsFromBytes(...)` → insert `gemini_usage` (best effort, `feature:'transcription'`, `client`) → `deduct_n_credits` with description `API transcription: <n>s audio` → if not success: 402 `insufficient_credits`, **return no text** → insert `transcriptions` row (save failure → still return text, `id: null`).
 
-- [ ] **Step 1: Failing tests** with fakes: happy path returns text, `credits_used` from audio tokens (3200 tokens → 100 s → 2 credits) and calls deduct with 2; low balance pre-check → 402 and `transcribe` never called; deduct returns `success:false` → 402 and result has no `text`; no audioTokens → billed from typical bytes; transcribe throws on all attempts → error via `toClientError`, no deduct; rate limit false → 429.
+- [ ] **Step 1: Failing tests** with fakes: happy path returns text, `credits_used` from audio tokens (2500 tokens → 100 s → 2 credits; 1525 tokens → 61 s → 2 credits) and calls deduct with 2; low balance pre-check → 402 and `transcribe` never called; deduct returns `success:false` → 402 and result has no `text`; no audioTokens → billed from typical bytes; transcribe throws on all attempts → error via `toClientError`, no deduct; rate limit false → 429.
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** → PASS.

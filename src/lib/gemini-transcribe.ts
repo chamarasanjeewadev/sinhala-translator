@@ -33,7 +33,7 @@ export interface GeminiUsage {
   /** Reasoning tokens (billed at the output rate). 0 when thinking is off. */
   thoughtsTokens: number;
   totalTokens: number;
-  /** Audio input tokens (32/sec); used to measure billed duration. */
+  /** Audio input tokens (25/sec in generateContent usage); used to measure billed duration. */
   audioTokens?: number;
 }
 

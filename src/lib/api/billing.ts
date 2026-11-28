@@ -1,4 +1,5 @@
-export const AUDIO_TOKENS_PER_SECOND = 32;
+// generateContent usageMetadata reports 25 audio tokens/sec (1500 for 60 s); 32/s is countTokens only.
+export const AUDIO_TOKENS_PER_SECOND = 25;
 
 // bytes/sec: [max bitrate (lower-bound seconds), typical bitrate (fallback billing)]
 const BYTE_RATES: Record<string, [number, number]> = {
