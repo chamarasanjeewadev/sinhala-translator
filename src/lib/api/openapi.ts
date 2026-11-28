@@ -24,17 +24,6 @@ export const OPENAPI_SPEC = {
         requestBody: {
           required: true,
           content: {
-            "multipart/form-data": {
-              schema: {
-                type: "object",
-                required: ["file"],
-                properties: {
-                  file: { type: "string", format: "binary", description: "The audio file." },
-                  conversation: { type: "string", enum: ["true", "false"], description: "Label speakers in a conversation." },
-                  timestamps: { type: "string", enum: ["true", "false"], description: "Include timestamps in the text." },
-                },
-              },
-            },
             "application/json": {
               schema: {
                 type: "object",
@@ -43,6 +32,17 @@ export const OPENAPI_SPEC = {
                   audio_url: { type: "string", format: "uri", description: "Public https URL of the audio file." },
                   conversation: { type: "boolean", default: false, description: "Label speakers in a conversation." },
                   timestamps: { type: "boolean", default: false, description: "Include timestamps in the text." },
+                },
+              },
+            },
+            "multipart/form-data": {
+              schema: {
+                type: "object",
+                required: ["file"],
+                properties: {
+                  file: { type: "string", format: "binary", description: "The audio file." },
+                  conversation: { type: "string", enum: ["true", "false"], description: "Label speakers in a conversation." },
+                  timestamps: { type: "string", enum: ["true", "false"], description: "Include timestamps in the text." },
                 },
               },
             },
@@ -115,7 +115,7 @@ export const OPENAPI_SPEC = {
               code: {
                 type: "string",
                 description:
-                  "Machine-readable code. Common: missing_api_key, invalid_api_key, account_suspended, invalid_request, invalid_url, url_fetch_failed, unsupported_format, empty_audio, file_too_large, insufficient_credits, rate_limited, billing_failed, not_configured, auth_unavailable, service_unavailable. Other codes may be added.",
+                  "Error code, e.g. missing_api_key, invalid_api_key, account_suspended, invalid_request, invalid_url, url_fetch_failed, unsupported_format, empty_audio, file_too_large, insufficient_credits, rate_limited, billing_failed, service_unavailable. More may be added.",
               },
               message: { type: "string", description: "Human-readable message." },
             },

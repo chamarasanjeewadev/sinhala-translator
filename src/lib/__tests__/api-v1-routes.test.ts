@@ -158,4 +158,20 @@ describe("GET /api/v1/openapi.json", () => {
     expect(spec.paths["/api/v1/credits"].get.operationId).toBe("getCredits");
     expect(res.headers.get("cache-control")).toBe("public, max-age=3600");
   });
+
+  it("keeps GPT Actions limits: JSON body first, descriptions <= 300 chars", async () => {
+    const { OPENAPI_SPEC } = await import("@/lib/api/openapi");
+    expect(Object.keys(OPENAPI_SPEC.paths["/api/v1/transcribe"].post.requestBody.content)[0]).toBe("application/json");
+    const long: string[] = [];
+    const walk = (v: unknown): void => {
+      if (Array.isArray(v)) v.forEach(walk);
+      else if (v && typeof v === "object")
+        for (const [k, x] of Object.entries(v)) {
+          if (k === "description" && typeof x === "string" && x.length > 300) long.push(x);
+          walk(x);
+        }
+    };
+    walk(OPENAPI_SPEC);
+    expect(long).toEqual([]);
+  });
 });
