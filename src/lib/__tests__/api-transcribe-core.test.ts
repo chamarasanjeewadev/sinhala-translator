@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { transcribeForApi } from "../api/transcribe-core";
+import { getCredits, transcribeForApi } from "../api/transcribe-core";
 
 vi.mock("@/lib/report-error", async (orig) => ({
   ...(await orig<typeof import("@/lib/report-error")>()),
@@ -138,5 +138,27 @@ describe("transcribeForApi", () => {
     expect(r).toMatchObject({ status: 429, code: "rate_limited" });
     expect(rateLimit).toHaveBeenCalledWith("api:k1");
     expect(transcribe).not.toHaveBeenCalled();
+  });
+});
+
+describe("getCredits", () => {
+  const db = (result: { data: unknown; error: unknown }) =>
+    ({
+      from: () => {
+        const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => result };
+        return chain;
+      },
+    }) as unknown as SupabaseClient;
+
+  it("returns the balance, 0 for a missing profile", async () => {
+    expect(await getCredits("u1", db({ data: { credits: 4 }, error: null }))).toBe(4);
+    expect(await getCredits("u1", db({ data: null, error: null }))).toBe(0);
+  });
+
+  it("returns service_unavailable on a DB error", async () => {
+    expect(await getCredits("u1", db({ data: null, error: { message: "down" } }))).toMatchObject({
+      status: 503,
+      code: "service_unavailable",
+    });
   });
 });

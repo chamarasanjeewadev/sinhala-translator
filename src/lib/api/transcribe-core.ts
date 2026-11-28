@@ -37,8 +37,14 @@ const insufficient: ApiError = {
   message: "Not enough credits for this audio. Buy more at https://helavoice.lk/pricing.",
 };
 
-export async function getCredits(userId: string, db: SupabaseClient = createAdminClient()): Promise<number> {
-  const { data } = await db.from("profiles").select("credits").eq("id", userId).maybeSingle();
+const unavailable: ApiError = { status: 503, code: "service_unavailable", message: "Service temporarily unavailable. Please retry." };
+
+export async function getCredits(userId: string, db: SupabaseClient = createAdminClient()): Promise<number | ApiError> {
+  const { data, error } = await db.from("profiles").select("credits").eq("id", userId).maybeSingle();
+  if (error) {
+    reportError(error, { route: "api/credits", userId });
+    return unavailable;
+  }
   return data?.credits ?? 0;
 }
 
@@ -71,7 +77,7 @@ export async function transcribeForApi(
     .maybeSingle();
   if (profileError) {
     reportError(profileError, { route: "api/transcribe-core", step: "profiles", userId: auth.userId });
-    return { status: 503, code: "service_unavailable", message: "Service temporarily unavailable. Please retry." };
+    return unavailable;
   }
   if (profile?.is_blocked) {
     return { status: 403, code: "account_suspended", message: "This account is suspended." };
