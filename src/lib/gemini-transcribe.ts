@@ -33,6 +33,8 @@ export interface GeminiUsage {
   /** Reasoning tokens (billed at the output rate). 0 when thinking is off. */
   thoughtsTokens: number;
   totalTokens: number;
+  /** Audio input tokens (32/sec); used to measure billed duration. */
+  audioTokens?: number;
 }
 
 export interface GeminiTranscribeResult {
@@ -160,6 +162,11 @@ export async function transcribeWithGemini(
           thoughtsTokens:
             (meta as { thoughtsTokenCount?: number }).thoughtsTokenCount ?? 0,
           totalTokens: meta.totalTokenCount ?? 0,
+          audioTokens: (
+            meta as {
+              promptTokensDetails?: { modality: string; tokenCount: number }[];
+            }
+          ).promptTokensDetails?.find((d) => d.modality === "AUDIO")?.tokenCount,
         }
       : null;
 
