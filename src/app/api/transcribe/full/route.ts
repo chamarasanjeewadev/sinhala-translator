@@ -10,24 +10,11 @@ import {
 import { getTranscriptionConfig } from "@/lib/app-settings";
 import { MAX_RETRIES } from "@/lib/constants";
 import { clientPlatform } from "@/lib/client-platform";
+import { ALLOWED_MIME_TYPES } from "@/lib/api/audio-input";
 
 // Whole-file transcription for the mobile app: one request transcribes,
 // bills and saves. Unlike the chunked web flow, timestamps come back
 // absolute (no offsetting) and billing is ceil(duration / 60) upfront.
-
-const ALLOWED_MIME_TYPES = new Set([
-  "audio/mp4",
-  "audio/x-m4a",
-  "audio/m4a",
-  "audio/aac",
-  "audio/mpeg",
-  "audio/mp3",
-  "audio/wav",
-  "audio/x-wav",
-  "audio/ogg",
-  "audio/flac",
-  "audio/webm",
-]);
 
 // Gemini inline requests are capped at ~20 MB total; leave headroom for the
 // prompt and JSON envelope. The mobile client enforces a 14 MB binary limit.
