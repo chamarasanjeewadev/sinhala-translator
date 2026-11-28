@@ -57,6 +57,21 @@ describe("fetchAudioUrl", () => {
     expect(await fetchAudioUrl(url, mockFetch(res))).toMatchObject({ mimeType: "audio/ogg" });
   });
 
+  it("does not use the extension when the MIME is a disallowed non-generic type", async () => {
+    const res = new Response("<html>", { headers: { "content-type": "text/html" } });
+    expect(await fetchAudioUrl("https://x.test/a.ogg", mockFetch(res))).toMatchObject({ status: 400, code: "unsupported_format" });
+  });
+
+  it("rejects a redirect to non-https and uses the final URL path", async () => {
+    const insecure = new Response(new Uint8Array(4), { headers: { "content-type": "audio/ogg" } });
+    Object.defineProperty(insecure, "url", { value: "http://evil.test/a.ogg" });
+    expect(await fetchAudioUrl("https://x.test/a.ogg", mockFetch(insecure))).toMatchObject({ status: 400, code: "invalid_url" });
+
+    const redirected = new Response(new Uint8Array(4), { headers: { "content-type": "application/octet-stream" } });
+    Object.defineProperty(redirected, "url", { value: "https://cdn.test/media/v.opus" });
+    expect(await fetchAudioUrl("https://x.test/short", mockFetch(redirected))).toMatchObject({ mimeType: "audio/ogg" });
+  });
+
   it("rejects an empty body", async () => {
     const res = new Response(new Uint8Array(0), { headers: { "content-type": "audio/ogg" } });
     expect(await fetchAudioUrl("https://x.test/a.ogg", mockFetch(res))).toMatchObject({ status: 400, code: "empty_audio" });
@@ -72,6 +87,10 @@ describe("readUpload", () => {
   it("falls back to the file extension", async () => {
     expect(await readUpload(new File([new Uint8Array(4)], "note.m4a"))).toMatchObject({ mimeType: "audio/mp4" });
     expect(await readUpload(new File([new Uint8Array(4)], "note.OPUS", { type: "application/octet-stream" }))).toMatchObject({ mimeType: "audio/ogg" });
+  });
+
+  it("does not use the extension for a disallowed non-generic type", async () => {
+    expect(await readUpload(new File(["x"], "x.mp3", { type: "application/pdf" }))).toMatchObject({ status: 400, code: "unsupported_format" });
   });
 
   it("rejects unknown formats", async () => {

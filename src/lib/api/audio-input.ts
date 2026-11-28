@@ -32,10 +32,13 @@ const EXTENSION_MIME: Record<string, string> = {
 const tooLarge: ApiError = { status: 413, code: "file_too_large", message: "Audio exceeds the 15 MB limit" };
 const empty: ApiError = { status: 400, code: "empty_audio", message: "Audio file is empty" };
 
-/** Header MIME (params stripped, lowercased) if allowed, else the name/path extension's MIME, else null. */
+const GENERIC_MIME = new Set(["", "application/octet-stream", "binary/octet-stream"]);
+
+/** Header MIME (params stripped, lowercased) if allowed; for generic/missing MIME only, the name/path extension's MIME; else null. */
 function resolveMime(contentType: string, name: string): string | null {
   const mime = contentType.split(";")[0].trim().toLowerCase();
   if (ALLOWED_MIME_TYPES.has(mime)) return mime;
+  if (!GENERIC_MIME.has(mime)) return null;
   const ext = name.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
   return (ext && EXTENSION_MIME[ext]) || null;
 }
@@ -70,7 +73,14 @@ export async function fetchAudioUrl(url: string, fetchImpl: typeof fetch = fetch
     return failed(`HTTP ${res.status}`);
   }
 
-  const mimeType = resolveMime(res.headers.get("content-type") ?? "", parsed.pathname);
+  // Final URL after redirects (empty for synthetic Responses).
+  const finalUrl = res.url ? new URL(res.url) : parsed;
+  if (finalUrl.protocol !== "https:") {
+    await res.body?.cancel();
+    return { status: 400, code: "invalid_url", message: "audio_url redirected to a non-https URL" };
+  }
+
+  const mimeType = resolveMime(res.headers.get("content-type") ?? "", finalUrl.pathname);
   if (!mimeType) {
     await res.body?.cancel();
     return unsupported();
@@ -96,6 +106,7 @@ export async function fetchAudioUrl(url: string, fetchImpl: typeof fetch = fetch
       chunks.push(value);
     }
   } catch (err) {
+    await reader.cancel().catch(() => {});
     return failed(err instanceof Error && err.name === "TimeoutError" ? "timed out" : "read error");
   }
   if (total === 0) return empty;
