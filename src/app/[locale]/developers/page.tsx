@@ -118,7 +118,7 @@ export default async function DevelopersPage({ params }: Props) {
   const lp = (path: string) => localePath(path, locale as Locale);
 
   return (
-    <div className="min-h-screen bg-paper">
+    <div lang="en" className="min-h-screen bg-paper">
       <div className="mx-auto max-w-3xl px-6 py-16 md:py-24">
         <h1 className="mb-3 font-sans text-3xl font-bold text-ink md:text-4xl">HelaVoice API &amp; MCP</h1>
         <p className={P}>
@@ -155,7 +155,7 @@ export default async function DevelopersPage({ params }: Props) {
           <p className={P}>
             API keys are issued to business accounts. Email us at{" "}
             <a href={`mailto:${SUPPORT_EMAIL}`} className={A}>{SUPPORT_EMAIL}</a> or message us on WhatsApp at{" "}
-            <a href={whatsappLink("Hi, we would like a HelaVoice API key.")} target="_blank" rel="noopener" className={A}>
+            <a href={whatsappLink("Hi, we would like a HelaVoice API key.")} target="_blank" rel="noopener noreferrer" className={A}>
               {WHATSAPP_NUMBER_DISPLAY}
             </a>{" "}
             (chat only) and tell us a little about your use case.
@@ -202,7 +202,7 @@ export default async function DevelopersPage({ params }: Props) {
           </p>
           <Code label="Transcribe from a URL with curl">{CURL_URL}</Code>
           <p className={P}>
-            The link must be https (redirects are followed, but must stay on https) and must not need a login or
+            The link must be https, including the final URL after any redirects, and must not need a login or
             token. We stop waiting for the download after 30 seconds. In JSON, {c("conversation")} and{" "}
             {c("timestamps")} are booleans.
           </p>
@@ -271,7 +271,7 @@ export default async function DevelopersPage({ params }: Props) {
           <h2 id="limits" className={H2}>Limits</h2>
           <ul className="mb-6 list-disc space-y-2 pl-6 font-sans text-base leading-relaxed text-muted-ink">
             <li>Maximum file size: {MAX_MB} MB per request.</li>
-            <li>Formats: OGG/Opus (WhatsApp voice notes), MP3, M4A/MP4, AAC, WAV, FLAC and WebM.</li>
+            <li>Formats: OGG/Opus (WhatsApp voice notes), MP3, M4A (audio/mp4), AAC, WAV, FLAC and WebM.</li>
             <li>Rate limit: 60 transcription requests per minute per API key. Above that you get HTTP 429.</li>
             <li>One file per request; the transcript comes back in the same response, so long recordings take longer to answer.</li>
           </ul>
