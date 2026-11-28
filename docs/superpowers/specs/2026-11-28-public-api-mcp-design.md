@@ -48,7 +48,7 @@ Supabase session token that expires hourly, so no server can integrate.
 
 ### Billing (the security fix)
 - The caller does **not** supply duration. We measure it from Gemini's response:
-  `usageMetadata.promptTokensDetails` AUDIO token count ÷ 32 tokens/sec. Credits = ceil(min/1).
+  `usageMetadata.promptTokensDetails` AUDIO token count ÷ 25 tokens/sec (measured from generateContent usage, 2026-11-28; countTokens reports 32/s but billing uses generateContent). Credits = ceil(min/1).
 - Before calling Gemini: require ≥1 credit, plus an upper-bound estimate from file size
   (Opus voice ~16 kbps ⇒ bytes/2000 s, capped) so a client with 1 credit can't push a 2-hour file.
   Reject with 402 when the estimate exceeds the balance.
