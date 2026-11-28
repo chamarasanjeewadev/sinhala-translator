@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createAdminClient } from "../supabase/admin";
-import { privateJson } from "../api-response";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { privateJson } from "@/lib/api-response";
+import { reportError } from "@/lib/report-error";
 
 export type ApiAuth = { userId: string; keyId: string };
 export type ApiError = { status: number; code: string; message: string };
@@ -40,6 +41,11 @@ export async function generateApiKey(): Promise<{ key: string; prefix: string; h
 }
 
 const INVALID: ApiError = { status: 401, code: "invalid_api_key", message: "Invalid or revoked API key." };
+const UNAVAILABLE: ApiError = {
+  status: 503,
+  code: "auth_unavailable",
+  message: "Authentication is temporarily unavailable. Please retry.",
+};
 
 export async function authenticateApiKey(
   request: Request,
@@ -52,28 +58,38 @@ export async function authenticateApiKey(
   }
   if (!token.startsWith(KEY_PREFIX)) return INVALID;
 
-  const { data: key } = await db
+  const { data: key, error: keyError } = await db
     .from("api_keys")
     .select("id, user_id, revoked_at")
     .eq("key_hash", await hashApiKey(token))
     .is("revoked_at", null)
     .maybeSingle();
+  if (keyError) {
+    reportError(keyError, { route: "api-key-auth", step: "api_keys" });
+    return UNAVAILABLE;
+  }
   if (!key || key.revoked_at) return INVALID;
 
-  const { data: profile } = await db
+  const { data: profile, error: profileError } = await db
     .from("profiles")
     .select("is_blocked")
     .eq("id", key.user_id)
     .maybeSingle();
+  if (profileError) {
+    reportError(profileError, { route: "api-key-auth", step: "profiles", keyId: key.id });
+    return UNAVAILABLE;
+  }
   if (!profile) return INVALID;
   if (profile.is_blocked) {
     return { status: 403, code: "account_suspended", message: "This account is suspended." };
   }
 
-  // Fire-and-forget: usage tracking must never block or fail the request.
-  Promise.resolve(
-    db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", key.id)
-  ).catch(() => {});
+  // Awaited because Workers may drop un-awaited work; a failure must never fail auth.
+  try {
+    await db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", key.id);
+  } catch {
+    // ignore
+  }
 
   return { userId: key.user_id, keyId: key.id };
 }

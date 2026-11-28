@@ -2,21 +2,30 @@ import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { authenticateApiKey, generateApiKey, hashApiKey, isApiError } from "../api/keys";
 
+vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
+import { reportError } from "@/lib/report-error";
+
 type Row = Record<string, unknown> | null;
+type DbError = { message: string } | null;
 
 // Minimal fake of db.from(table).select().eq().is?().maybeSingle() and .update().eq().
-function fakeDb(tables: { api_keys?: Row; profiles?: Row }) {
+// Records every eq/is filter per table so tests can assert the lookup is scoped.
+function fakeDb(
+  tables: { api_keys?: Row; profiles?: Row },
+  errors: { api_keys?: DbError; profiles?: DbError } = {}
+) {
+  const filters: Record<string, unknown[][]> = { api_keys: [], profiles: [] };
   const from = vi.fn((table: "api_keys" | "profiles") => {
     const chain = {
       select: () => chain,
-      eq: () => chain,
-      is: () => chain,
-      maybeSingle: async () => ({ data: tables[table] ?? null, error: null }),
+      eq: (...args: unknown[]) => (filters[table].push(["eq", ...args]), chain),
+      is: (...args: unknown[]) => (filters[table].push(["is", ...args]), chain),
+      maybeSingle: async () => ({ data: tables[table] ?? null, error: errors[table] ?? null }),
       update: () => ({ eq: async () => ({ error: null }) }),
     };
     return chain;
   });
-  return { db: { from } as unknown as SupabaseClient, from };
+  return { db: { from } as unknown as SupabaseClient, from, filters };
 }
 
 const req = (auth?: string) =>
@@ -56,12 +65,45 @@ describe("authenticateApiKey", () => {
     expect(from).not.toHaveBeenCalled();
   });
 
-  it("rejects an unknown key", async () => {
-    const { db } = fakeDb({ api_keys: null });
+  it("rejects an unknown key, looking it up by hash among unrevoked keys", async () => {
+    const { db, filters } = fakeDb({ api_keys: null });
     expect(await authenticateApiKey(req(`Bearer ${key}`), db)).toMatchObject({
       status: 401,
       code: "invalid_api_key",
     });
+    expect(filters.api_keys).toContainEqual(["eq", "key_hash", await hashApiKey(key)]);
+    expect(filters.api_keys).toContainEqual(["is", "revoked_at", null]);
+  });
+
+  it("rejects a key whose profile is missing", async () => {
+    const { db } = fakeDb({ api_keys: { id: "k1", user_id: "u1", revoked_at: null }, profiles: null });
+    expect(await authenticateApiKey(req(`Bearer ${key}`), db)).toMatchObject({
+      status: 401,
+      code: "invalid_api_key",
+    });
+  });
+
+  it("returns 503 and reports when the key lookup fails", async () => {
+    vi.mocked(reportError).mockClear();
+    const { db } = fakeDb({}, { api_keys: { message: "connection refused" } });
+    expect(await authenticateApiKey(req(`Bearer ${key}`), db)).toMatchObject({
+      status: 503,
+      code: "auth_unavailable",
+    });
+    expect(reportError).toHaveBeenCalledOnce();
+  });
+
+  it("returns 503 and reports when the profile lookup fails", async () => {
+    vi.mocked(reportError).mockClear();
+    const { db } = fakeDb(
+      { api_keys: { id: "k1", user_id: "u1", revoked_at: null } },
+      { profiles: { message: "timeout" } }
+    );
+    expect(await authenticateApiKey(req(`Bearer ${key}`), db)).toMatchObject({
+      status: 503,
+      code: "auth_unavailable",
+    });
+    expect(reportError).toHaveBeenCalledOnce();
   });
 
   it("rejects a revoked key", async () => {
@@ -87,12 +129,13 @@ describe("authenticateApiKey", () => {
   });
 
   it("returns userId and keyId for a valid key", async () => {
-    const { db } = fakeDb({
+    const { db, filters } = fakeDb({
       api_keys: { id: "k1", user_id: "u1", revoked_at: null },
       profiles: { is_blocked: false },
     });
     const auth = await authenticateApiKey(req(`Bearer ${key}`), db);
     expect(isApiError(auth)).toBe(false);
     expect(auth).toEqual({ userId: "u1", keyId: "k1" });
+    expect(filters.profiles).toContainEqual(["eq", "id", "u1"]);
   });
 });
