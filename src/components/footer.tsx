@@ -38,6 +38,7 @@ export function Footer({ locale, dict }: FooterProps) {
     { href: "/blog", label: d.footerBlog },
     { href: "/pricing", label: d.footerPricing },
     { href: "/reviews", label: d.footerReviews },
+    { href: "/developers", label: d.footerApi },
   ];
   const account = [
     { href: "/login", label: d.footerLogIn },
