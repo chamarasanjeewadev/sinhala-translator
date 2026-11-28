@@ -1,0 +1,79 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "../supabase/admin";
+import { privateJson } from "../api-response";
+
+export type ApiAuth = { userId: string; keyId: string };
+export type ApiError = { status: number; code: string; message: string };
+
+const KEY_PREFIX = "hv_live_";
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+export function isApiError(x: unknown): x is ApiError {
+  return typeof x === "object" && x !== null && "code" in x && "status" in x;
+}
+
+export function apiError(e: ApiError): Response {
+  return privateJson({ error: { code: e.code, message: e.message } }, { status: e.status });
+}
+
+export async function hashApiKey(key: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomChars(n: number): string {
+  let out = "";
+  const buf = new Uint8Array(64);
+  while (out.length < n) {
+    crypto.getRandomValues(buf);
+    for (const b of buf) {
+      // Rejection sampling: 248 = 4 * 62, so bytes >= 248 would bias the modulo.
+      if (b < 248 && out.length < n) out += ALPHABET[b % 62];
+    }
+  }
+  return out;
+}
+
+export async function generateApiKey(): Promise<{ key: string; prefix: string; hash: string }> {
+  const key = KEY_PREFIX + randomChars(32);
+  return { key, prefix: key.slice(0, 12), hash: await hashApiKey(key) };
+}
+
+const INVALID: ApiError = { status: 401, code: "invalid_api_key", message: "Invalid or revoked API key." };
+
+export async function authenticateApiKey(
+  request: Request,
+  db: SupabaseClient = createAdminClient()
+): Promise<ApiAuth | ApiError> {
+  const header = request.headers.get("authorization") ?? "";
+  const token = header.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
+  if (!token) {
+    return { status: 401, code: "missing_api_key", message: "Send your API key as 'Authorization: Bearer hv_live_...'." };
+  }
+  if (!token.startsWith(KEY_PREFIX)) return INVALID;
+
+  const { data: key } = await db
+    .from("api_keys")
+    .select("id, user_id, revoked_at")
+    .eq("key_hash", await hashApiKey(token))
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (!key || key.revoked_at) return INVALID;
+
+  const { data: profile } = await db
+    .from("profiles")
+    .select("is_blocked")
+    .eq("id", key.user_id)
+    .maybeSingle();
+  if (!profile) return INVALID;
+  if (profile.is_blocked) {
+    return { status: 403, code: "account_suspended", message: "This account is suspended." };
+  }
+
+  // Fire-and-forget: usage tracking must never block or fail the request.
+  Promise.resolve(
+    db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", key.id)
+  ).catch(() => {});
+
+  return { userId: key.user_id, keyId: key.id };
+}
