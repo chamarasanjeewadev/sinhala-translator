@@ -10,6 +10,7 @@ vi.mock("@/lib/api/keys", async (orig) => ({
   authenticateApiKey: vi.fn(),
 }));
 vi.mock("@/lib/api/transcribe-core", () => ({ transcribeForApi: vi.fn(), getCredits: vi.fn() }));
+vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: vi.fn() }));
 vi.mock("@/lib/api/audio-input", async (orig) => ({
   ...(await orig<typeof import("@/lib/api/audio-input")>()),
   readUpload: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("@/lib/api/audio-input", async (orig) => ({
 const { authenticateApiKey } = await import("@/lib/api/keys");
 const { transcribeForApi, getCredits } = await import("@/lib/api/transcribe-core");
 const { readUpload, fetchAudioUrl, MAX_AUDIO_BYTES } = await import("@/lib/api/audio-input");
+const { checkRateLimit } = await import("@/lib/rate-limit");
 const { POST } = await import("@/app/api/v1/transcribe/route");
 const credits = await import("@/app/api/v1/credits/route");
 const openapi = await import("@/app/api/v1/openapi.json/route");
@@ -32,6 +34,7 @@ beforeEach(() => {
   vi.mocked(readUpload).mockReset().mockResolvedValue(audio);
   vi.mocked(fetchAudioUrl).mockReset().mockResolvedValue(audio);
   vi.mocked(getCredits).mockReset();
+  vi.mocked(checkRateLimit).mockReset().mockResolvedValue(true);
 });
 
 describe("POST /api/v1/transcribe", () => {
@@ -95,6 +98,23 @@ describe("POST /api/v1/transcribe", () => {
     const res = await POST(new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: "{oops" }));
     expect(res.status).toBe(400);
     expect(await errorCode(res)).toBe("invalid_request");
+  });
+
+  it("429s before reading the body or fetching audio_url", async () => {
+    vi.mocked(checkRateLimit).mockResolvedValue(false);
+    const req = new Request(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ audio_url: "https://x.test/a.ogg" }),
+    });
+    const json = vi.spyOn(req, "json");
+    const res = await POST(req);
+    expect(res.status).toBe(429);
+    expect(await errorCode(res)).toBe("rate_limited");
+    expect(checkRateLimit).toHaveBeenCalledWith("api:k1");
+    expect(json).not.toHaveBeenCalled();
+    expect(fetchAudioUrl).not.toHaveBeenCalled();
+    expect(transcribeForApi).not.toHaveBeenCalled();
   });
 
   it("413s an oversized body before reading it", async () => {

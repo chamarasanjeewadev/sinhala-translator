@@ -20,7 +20,7 @@ export const OPENAPI_SPEC = {
         operationId: "transcribeAudio",
         summary: "Transcribe an audio file",
         description:
-          "Upload audio as multipart/form-data ('file' field), or send JSON with a public https 'audio_url'. Max 15 MB. Supported: ogg/opus, mp3, m4a/mp4, aac, wav, flac, webm.",
+          "Upload audio as multipart/form-data ('file' field), or send JSON with a public https 'audio_url'. Max 14 MB. Supported: ogg/opus, mp3, m4a/mp4, aac, wav, flac, webm.",
         requestBody: {
           required: true,
           content: {
@@ -57,7 +57,7 @@ export const OPENAPI_SPEC = {
           "401": errorResponse("Missing or invalid API key."),
           "402": errorResponse("Not enough credits."),
           "403": errorResponse("Account suspended."),
-          "413": errorResponse("Audio exceeds 15 MB."),
+          "413": errorResponse("Audio exceeds 14 MB."),
           "429": errorResponse("Rate limited."),
           "500": errorResponse("Transcription or billing failed."),
           "503": errorResponse("Service temporarily unavailable."),

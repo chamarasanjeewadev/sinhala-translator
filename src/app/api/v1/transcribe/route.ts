@@ -2,6 +2,7 @@ import { privateJson } from "@/lib/api-response";
 import { apiError, authenticateApiKey, isApiError, type ApiError } from "@/lib/api/keys";
 import { fetchAudioUrl, MAX_AUDIO_BYTES, readUpload, type AudioInput } from "@/lib/api/audio-input";
 import { transcribeForApi } from "@/lib/api/transcribe-core";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 // Allowance for multipart boundaries and form fields on top of the audio itself.
 const MULTIPART_OVERHEAD = 1024 * 1024;
@@ -12,9 +13,14 @@ export async function POST(request: Request) {
   const auth = await authenticateApiKey(request);
   if (isApiError(auth)) return apiError(auth);
 
+  // Before reading the body or fetching audio_url.
+  if (!(await checkRateLimit(`api:${auth.keyId}`))) {
+    return apiError({ status: 429, code: "rate_limited", message: "Too many requests. Please slow down and try again." });
+  }
+
   // Reject oversized bodies before buffering them.
   if (Number(request.headers.get("content-length")) > MAX_AUDIO_BYTES + MULTIPART_OVERHEAD) {
-    return apiError({ status: 413, code: "file_too_large", message: "Audio exceeds the 15 MB limit" });
+    return apiError({ status: 413, code: "file_too_large", message: `Audio exceeds the ${MAX_AUDIO_BYTES / (1024 * 1024)} MB limit` });
   }
 
   let audio: AudioInput | ApiError;

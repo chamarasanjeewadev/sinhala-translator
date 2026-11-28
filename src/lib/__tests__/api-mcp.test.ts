@@ -18,6 +18,7 @@ const ctx = () => ({
   transcribe: vi.fn().mockResolvedValue(transcript),
   fetchAudio: vi.fn().mockResolvedValue(audio),
   getCredits: vi.fn().mockResolvedValue(42),
+  rateLimit: vi.fn().mockResolvedValue(true),
 });
 
 type Schema = { type: string; additionalProperties: boolean; required: string[] };
@@ -89,14 +90,27 @@ describe("handleMcpMessage", () => {
     expect(c.transcribe).toHaveBeenCalledWith({ auth, audio, conversation: false, timestamps: true, client: "mcp" });
   });
 
-  it("fetch ApiError becomes an isError tool result", async () => {
+  it("rate limit runs before fetching audio_url → isError", async () => {
     const c = ctx();
-    c.fetchAudio.mockResolvedValue({ status: 413, code: "file_too_large", message: "Audio exceeds the 15 MB limit" });
+    c.rateLimit.mockResolvedValue(false);
     const res = (await handleMcpMessage(
       rpc("tools/call", { name: "transcribe_audio", arguments: { audio_url: "https://x.test/a.ogg" } }),
       c
     )) as Res;
-    expect(res.result).toEqual({ content: [{ type: "text", text: "Audio exceeds the 15 MB limit" }], isError: true });
+    expect(res.result.isError).toBe(true);
+    expect(c.rateLimit).toHaveBeenCalledWith("api:k1");
+    expect(c.fetchAudio).not.toHaveBeenCalled();
+    expect(c.transcribe).not.toHaveBeenCalled();
+  });
+
+  it("fetch ApiError becomes an isError tool result", async () => {
+    const c = ctx();
+    c.fetchAudio.mockResolvedValue({ status: 413, code: "file_too_large", message: "Audio exceeds the 14 MB limit" });
+    const res = (await handleMcpMessage(
+      rpc("tools/call", { name: "transcribe_audio", arguments: { audio_url: "https://x.test/a.ogg" } }),
+      c
+    )) as Res;
+    expect(res.result).toEqual({ content: [{ type: "text", text: "Audio exceeds the 14 MB limit" }], isError: true });
     expect(c.transcribe).not.toHaveBeenCalled();
   });
 

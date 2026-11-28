@@ -3,6 +3,7 @@ import { authenticateApiKey, isApiError } from "@/lib/api/keys";
 import { fetchAudioUrl } from "@/lib/api/audio-input";
 import { getCredits, transcribeForApi } from "@/lib/api/transcribe-core";
 import { handleMcpMessage, rpcError } from "@/lib/api/mcp";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: Request) {
   const auth = await authenticateApiKey(request);
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
   }
   if (Array.isArray(body)) return privateJson(rpcError(null, -32600, "Batch requests are not supported"));
 
-  const reply = await handleMcpMessage(body, { auth, transcribe: transcribeForApi, fetchAudio: fetchAudioUrl, getCredits });
+  const reply = await handleMcpMessage(body, { auth, transcribe: transcribeForApi, fetchAudio: fetchAudioUrl, getCredits, rateLimit: checkRateLimit });
   return reply ? privateJson(reply) : new Response(null, { status: 202 });
 }
 

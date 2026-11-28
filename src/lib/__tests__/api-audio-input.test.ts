@@ -105,7 +105,7 @@ describe("readUpload", () => {
 });
 
 describe("toBase64", () => {
-  it("round-trips, including 15 MB", () => {
+  it("round-trips, including 14 MB", () => {
     const small = new Uint8Array([0, 1, 2, 250, 255]);
     expect(Uint8Array.from(atob(toBase64(small)), (c) => c.charCodeAt(0))).toEqual(small);
     const big = new Uint8Array(MAX_AUDIO_BYTES).map((_, i) => i % 256);

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   creditsForSeconds,
-  minSecondsFromBytes,
   secondsFromAudioTokens,
   typicalSecondsFromBytes,
 } from "@/lib/api/billing";
@@ -22,11 +21,8 @@ describe("api billing", () => {
   });
 
   it("estimates seconds from bytes by MIME", () => {
-    expect(minSecondsFromBytes(800_000, "audio/ogg")).toBe(100);
     expect(typicalSecondsFromBytes(200_000, "audio/ogg")).toBe(100);
-    expect(minSecondsFromBytes(800_000, "audio/ogg; codecs=opus")).toBe(100);
     expect(typicalSecondsFromBytes(200_000, "Audio/OGG; codecs=opus")).toBe(100);
-    expect(minSecondsFromBytes(640_000, "application/x-unknown")).toBe(10);
     expect(typicalSecondsFromBytes(80_000, "application/x-unknown")).toBe(10);
   });
 });

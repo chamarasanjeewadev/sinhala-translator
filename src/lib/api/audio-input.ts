@@ -14,7 +14,9 @@ export const ALLOWED_MIME_TYPES = new Set([
   "audio/webm",
 ]);
 
-export const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
+// 14 MB raw ≈ 18.7 MB base64, under Gemini's ~20 MB inline request cap (same as the mobile limit).
+export const MAX_AUDIO_BYTES = 14 * 1024 * 1024;
+const MAX_MB = MAX_AUDIO_BYTES / (1024 * 1024);
 
 export type AudioInput = { bytes: Uint8Array; mimeType: string };
 
@@ -29,7 +31,7 @@ const EXTENSION_MIME: Record<string, string> = {
   aac: "audio/aac",
 };
 
-const tooLarge: ApiError = { status: 413, code: "file_too_large", message: "Audio exceeds the 15 MB limit" };
+const tooLarge: ApiError = { status: 413, code: "file_too_large", message: `Audio exceeds the ${MAX_MB} MB limit` };
 const empty: ApiError = { status: 400, code: "empty_audio", message: "Audio file is empty" };
 
 const GENERIC_MIME = new Set(["", "application/octet-stream", "binary/octet-stream"]);

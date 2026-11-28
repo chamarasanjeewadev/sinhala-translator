@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError, toClientError } from "@/lib/report-error";
-import { checkRateLimit } from "@/lib/rate-limit";
 import { transcribeAudio, type TranscribeResult } from "@/lib/transcription-provider";
 import { getTranscriptionConfig } from "@/lib/app-settings";
 import { MAX_RETRIES } from "@/lib/constants";
@@ -9,7 +8,6 @@ import type { ApiAuth, ApiError } from "@/lib/api/keys";
 import { toBase64, type AudioInput } from "@/lib/api/audio-input";
 import {
   creditsForSeconds,
-  minSecondsFromBytes,
   secondsFromAudioTokens,
   typicalSecondsFromBytes,
 } from "@/lib/api/billing";
@@ -25,7 +23,6 @@ export type ApiTranscript = {
 type Deps = {
   db: SupabaseClient;
   transcribe: typeof transcribeAudio;
-  rateLimit: (key: string) => Promise<boolean>;
   getConfig: typeof getTranscriptionConfig;
 };
 
@@ -48,22 +45,17 @@ export async function getCredits(userId: string, db: SupabaseClient = createAdmi
   return data?.credits ?? 0;
 }
 
-// Transcribe → bill by measured duration → save. Shared by the REST and MCP endpoints.
+// Callers rate-limit (api:<keyId>) before reading the body. Transcribe → bill by measured duration → save. Shared by the REST and MCP endpoints.
 export async function transcribeForApi(
   args: { auth: ApiAuth; audio: AudioInput; conversation?: boolean; timestamps?: boolean; client: "api" | "mcp" },
   deps: Partial<Deps> = {}
 ): Promise<ApiTranscript | ApiError> {
   const db = deps.db ?? createAdminClient();
   const transcribe = deps.transcribe ?? transcribeAudio;
-  const rateLimit = deps.rateLimit ?? checkRateLimit;
   const getConfig = deps.getConfig ?? getTranscriptionConfig;
   const { auth, audio, client } = args;
   const conversation = args.conversation === true;
   const timestamps = args.timestamps === true;
-
-  if (!(await rateLimit(`api:${auth.keyId}`))) {
-    return { status: 429, code: "rate_limited", message: "Too many requests. Please slow down and try again." };
-  }
 
   const apiKey = process.env.GOOGLE_CLOUD_API_KEY;
   if (!apiKey) {
@@ -83,7 +75,8 @@ export async function transcribeForApi(
     return { status: 403, code: "account_suspended", message: "This account is suspended." };
   }
   const bytes = audio.bytes.length;
-  if (!profile || profile.credits < creditsForSeconds(minSecondsFromBytes(bytes, audio.mimeType))) {
+  // Typical bitrate (not max) so a low-bitrate multi-hour file can't make us pay Gemini for audio the balance can't cover.
+  if (!profile || profile.credits < creditsForSeconds(typicalSecondsFromBytes(bytes, audio.mimeType))) {
     return insufficient;
   }
 

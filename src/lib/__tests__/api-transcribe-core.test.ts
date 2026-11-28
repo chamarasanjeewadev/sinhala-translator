@@ -34,7 +34,7 @@ function fakeDb(opts: { credits?: number; is_blocked?: boolean; deduct?: Deduct;
 }
 
 const auth = { userId: "u1", keyId: "k1" };
-// 64 KB of ogg: min 8 s (8000 B/s), typical 32 s (2000 B/s)
+// 64 KB of ogg: typical 32 s (2000 B/s)
 const audio = { bytes: new Uint8Array(64_000), mimeType: "audio/ogg" };
 const config = async () => ({ model: "m", thinkingLevel: null });
 const ok = (audioTokens?: number) =>
@@ -57,7 +57,7 @@ describe("transcribeForApi", () => {
     const transcribe = ok(2500); // 2500 / 25 = 100 s -> 2 credits
     const r = await transcribeForApi(
       { auth, audio, client: "api" },
-      { db, transcribe, rateLimit: async () => true, getConfig: config }
+      { db, transcribe, getConfig: config }
     );
     expect(r).toEqual({ id: "t1", text: "සුභ උදෑසනක්", duration_seconds: 100, credits_used: 2, credits_remaining: 8 });
     expect(rpc).toHaveBeenCalledWith("deduct_n_credits", {
@@ -71,7 +71,7 @@ describe("transcribeForApi", () => {
 
   it("rounds a 61 s clip up to 2 credits", async () => {
     const { db, rpc } = fakeDb();
-    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe: ok(1525), rateLimit: async () => true, getConfig: config });
+    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe: ok(1525), getConfig: config });
     expect(r).toMatchObject({ duration_seconds: 61, credits_used: 2 });
     expect(rpc).toHaveBeenCalledWith("deduct_n_credits", expect.objectContaining({ p_amount: 2 }));
   });
@@ -80,7 +80,7 @@ describe("transcribeForApi", () => {
     const { db, rpc } = fakeDb();
     const r = await transcribeForApi(
       { auth, audio, client: "mcp" },
-      { db, transcribe: ok(undefined), rateLimit: async () => true, getConfig: config }
+      { db, transcribe: ok(undefined), getConfig: config }
     );
     expect(r).toMatchObject({ duration_seconds: 32, credits_used: 1 });
     expect(rpc).toHaveBeenCalledWith("deduct_n_credits", expect.objectContaining({ p_amount: 1 }));
@@ -89,7 +89,7 @@ describe("transcribeForApi", () => {
   it("402s on low balance before transcribing", async () => {
     const { db } = fakeDb({ credits: 0 });
     const transcribe = ok(2500);
-    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe, rateLimit: async () => true, getConfig: config });
+    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe, getConfig: config });
     expect(r).toMatchObject({ status: 402, code: "insufficient_credits" });
     expect(transcribe).not.toHaveBeenCalled();
   });
@@ -97,14 +97,14 @@ describe("transcribeForApi", () => {
   it("403s a blocked account", async () => {
     const { db } = fakeDb({ is_blocked: true });
     const transcribe = ok(2500);
-    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe, rateLimit: async () => true, getConfig: config });
+    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe, getConfig: config });
     expect(r).toMatchObject({ status: 403, code: "account_suspended" });
     expect(transcribe).not.toHaveBeenCalled();
   });
 
   it("402s with no text when deduct reports success:false", async () => {
     const { db, inserts } = fakeDb({ deduct: { data: [{ success: false, credits_remaining: 0 }], error: null } });
-    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe: ok(2500), rateLimit: async () => true, getConfig: config });
+    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe: ok(2500), getConfig: config });
     expect(r).toMatchObject({ status: 402, code: "insufficient_credits" });
     expect(r).not.toHaveProperty("text");
     expect(JSON.stringify(r)).not.toContain("සුභ");
@@ -113,14 +113,14 @@ describe("transcribeForApi", () => {
 
   it("500s billing_failed with no text when deduct RPC errors", async () => {
     const { db } = fakeDb({ deduct: { data: null, error: { message: "db down" } } });
-    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe: ok(2500), rateLimit: async () => true, getConfig: config });
+    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe: ok(2500), getConfig: config });
     expect(r).toMatchObject({ status: 500, code: "billing_failed" });
     expect(r).not.toHaveProperty("text");
   });
 
   it("still returns text with id null when saving fails", async () => {
     const { db } = fakeDb({ saveError: true });
-    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe: ok(2500), rateLimit: async () => true, getConfig: config });
+    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe: ok(2500), getConfig: config });
     expect(r).toMatchObject({ id: null, text: "සුභ උදෑසනක්", credits_used: 2 });
   });
 
@@ -130,21 +130,22 @@ describe("transcribeForApi", () => {
     const transcribe = vi.fn(async () => {
       throw new Error("429 Too Many Requests");
     });
-    const p = transcribeForApi({ auth, audio, client: "api" }, { db, transcribe, rateLimit: async () => true, getConfig: config });
+    const p = transcribeForApi({ auth, audio, client: "api" }, { db, transcribe, getConfig: config });
     await vi.runAllTimersAsync();
     expect(await p).toMatchObject({ status: 503, code: "SERVICE_BUSY" });
     expect(transcribe).toHaveBeenCalledTimes(3);
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("429s when rate limited", async () => {
-    const { db } = fakeDb();
+  it("402s a 14 MB low-bitrate OGG on a small balance without transcribing", async () => {
+    // 14 MiB / 2000 B/s ≈ 7340 s → 123 credits; 50 would pass a max-bitrate (8000 B/s, 31 credits) check.
+    const { db, rpc } = fakeDb({ credits: 50 });
     const transcribe = ok(2500);
-    const rateLimit = vi.fn(async () => false);
-    const r = await transcribeForApi({ auth, audio, client: "api" }, { db, transcribe, rateLimit, getConfig: config });
-    expect(r).toMatchObject({ status: 429, code: "rate_limited" });
-    expect(rateLimit).toHaveBeenCalledWith("api:k1");
+    const big = { bytes: new Uint8Array(14 * 1024 * 1024), mimeType: "audio/ogg" };
+    const r = await transcribeForApi({ auth, audio: big, client: "api" }, { db, transcribe, getConfig: config });
+    expect(r).toMatchObject({ status: 402, code: "insufficient_credits" });
     expect(transcribe).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 
