@@ -9,7 +9,6 @@ export type McpContext = {
   transcribe: typeof transcribeForApi;
   fetchAudio: typeof fetchAudioUrl;
   getCredits: typeof getCredits;
-  rateLimit: (key: string) => Promise<boolean>;
 };
 
 type Id = string | number | null;
@@ -73,7 +72,6 @@ async function callTool(name: unknown, args: unknown, ctx: McpContext): Promise<
     if (typeof audio_url !== "string" || !audio_url) return toolError("audio_url is required and must be a string.");
     if (conversation !== undefined && typeof conversation !== "boolean") return toolError("conversation must be a boolean.");
     if (timestamps !== undefined && typeof timestamps !== "boolean") return toolError("timestamps must be a boolean.");
-    if (!(await ctx.rateLimit(`api:${ctx.auth.keyId}`))) return toolError("Too many requests. Please slow down and try again.");
     const audio = await ctx.fetchAudio(audio_url);
     if (isApiError(audio)) return toolError(audio.message);
     const result = await ctx.transcribe({

@@ -5,7 +5,18 @@ import { getCredits, transcribeForApi } from "@/lib/api/transcribe-core";
 import { handleMcpMessage, rpcError } from "@/lib/api/mcp";
 import { checkRateLimit } from "@/lib/rate-limit";
 
+// Browsers send Origin; server-side MCP clients don't. Browser calls are allowed only from our own site
+// and from localhost (MCP Inspector and local testing tools).
+const ALLOWED_ORIGINS = new Set(["https://helavoice.lk", "https://www.helavoice.lk"]);
+const isAllowedOrigin = (origin: string) =>
+  ALLOWED_ORIGINS.has(origin) || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin);
+
 export async function POST(request: Request) {
+  const origin = request.headers.get("origin");
+  if (origin && !isAllowedOrigin(origin)) {
+    return privateJson(rpcError(null, -32001, "Origin not allowed"), { status: 403 });
+  }
+
   const auth = await authenticateApiKey(request);
   if (isApiError(auth)) {
     const res = privateJson(rpcError(null, -32001, auth.message), { status: auth.status });
@@ -21,7 +32,15 @@ export async function POST(request: Request) {
   }
   if (Array.isArray(body)) return privateJson(rpcError(null, -32600, "Batch requests are not supported"));
 
-  const reply = await handleMcpMessage(body, { auth, transcribe: transcribeForApi, fetchAudio: fetchAudioUrl, getCredits, rateLimit: checkRateLimit });
+  // Only tool calls count against the per-key limit; handshake and listing messages stay free.
+  if ((body as { method?: unknown } | null)?.method === "tools/call" && !(await checkRateLimit(`api:${auth.keyId}`))) {
+    const id = (body as { id?: unknown }).id;
+    // A notification (no id) gets no JSON-RPC reply, only the status.
+    if (id === undefined) return new Response(null, { status: 429 });
+    return privateJson(rpcError(typeof id === "string" || typeof id === "number" ? id : null, -32000, "Too many requests. Please slow down and try again."), { status: 429 });
+  }
+
+  const reply = await handleMcpMessage(body, { auth, transcribe: transcribeForApi, fetchAudio: fetchAudioUrl, getCredits });
   return reply ? privateJson(reply) : new Response(null, { status: 202 });
 }
 

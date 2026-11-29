@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { privateJson } from "@/lib/api-response";
 import { reportError } from "@/lib/report-error";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export type ApiAuth = { userId: string; keyId: string };
 export type ApiError = { status: number; code: string; message: string };
@@ -58,9 +59,15 @@ export async function authenticateApiKey(
   }
   if (!token.startsWith(KEY_PREFIX)) return INVALID;
 
+  // Per-IP limit before any DB work, so floods of made-up keys can't hammer Supabase.
+  const ip = request.headers.get("cf-connecting-ip");
+  if (ip && !(await checkRateLimit(`api-ip:${ip}`, "API_IP_RATE_LIMITER"))) {
+    return { status: 429, code: "rate_limited", message: "Too many requests. Please slow down and try again." };
+  }
+
   const { data: key, error: keyError } = await db
     .from("api_keys")
-    .select("id, user_id, revoked_at")
+    .select("id, user_id, revoked_at, last_used_at")
     .eq("key_hash", await hashApiKey(token))
     .is("revoked_at", null)
     .maybeSingle();
@@ -84,11 +91,15 @@ export async function authenticateApiKey(
     return { status: 403, code: "account_suspended", message: "This account is suspended." };
   }
 
-  // Awaited because Workers may drop un-awaited work; a failure must never fail auth.
-  try {
-    await db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", key.id);
-  } catch {
-    // ignore
+  // At most one write a minute per key. Awaited because Workers may drop un-awaited work;
+  // a failure must never fail auth.
+  const lastUsed = key.last_used_at ? Date.parse(key.last_used_at) : 0;
+  if (!(Date.now() - lastUsed < 60_000)) {
+    try {
+      await db.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", key.id);
+    } catch {
+      // ignore
+    }
   }
 
   return { userId: key.user_id, keyId: key.id };

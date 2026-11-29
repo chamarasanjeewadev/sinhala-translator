@@ -1,16 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { reportError, toClientError } from "@/lib/report-error";
+import { isTransientProviderError, reportError, toClientError } from "@/lib/report-error";
 import { transcribeAudio, type TranscribeResult } from "@/lib/transcription-provider";
 import { getTranscriptionConfig } from "@/lib/app-settings";
 import { MAX_RETRIES } from "@/lib/constants";
 import type { ApiAuth, ApiError } from "@/lib/api/keys";
 import { toBase64, type AudioInput } from "@/lib/api/audio-input";
-import {
-  creditsForSeconds,
-  secondsFromAudioTokens,
-  typicalSecondsFromBytes,
-} from "@/lib/api/billing";
+import { creditsForSeconds, estimateSeconds, secondsFromAudioTokens } from "@/lib/api/billing";
 
 export type ApiTranscript = {
   id: string | null;
@@ -74,16 +70,32 @@ export async function transcribeForApi(
   if (profile?.is_blocked) {
     return { status: 403, code: "account_suspended", message: "This account is suspended." };
   }
-  const bytes = audio.bytes.length;
   // Typical bitrate (not max) so a low-bitrate multi-hour file can't make us pay Gemini for audio the balance can't cover.
-  if (!profile || profile.credits < creditsForSeconds(typicalSecondsFromBytes(bytes, audio.mimeType))) {
-    return insufficient;
+  const estimated = estimateSeconds(audio.bytes);
+  const reserved = creditsForSeconds(estimated);
+  if (!profile || profile.credits < reserved) return insufficient;
+
+  // Hold the estimate before calling Gemini so parallel requests can't all pass a read-only balance
+  // check. A hold the request never settles (disconnect, Worker limit) is released by pg_cron.
+  const billingFailed: ApiError = { status: 500, code: "billing_failed", message: "Billing failed. Please retry." };
+  const { data: holdData, error: holdError } = await db.rpc("api_hold_credits", { p_user_id: auth.userId, p_amount: reserved });
+  if (holdError) {
+    reportError(holdError, { route: "api/transcribe-core", step: "hold", userId: auth.userId });
+    return billingFailed;
   }
+  if (!holdData?.[0]?.success) return insufficient;
+  const holdId: string = holdData[0].hold_id;
+  const settle = (charge: number, description: string | null) =>
+    db.rpc("api_settle_hold", { p_hold_id: holdId, p_charge: charge, p_description: description });
+  const release = async () => {
+    const { error } = await settle(0, null);
+    if (error) reportError(error, { route: "api/transcribe-core", step: "release", userId: auth.userId, holdId });
+  };
 
   const { model, thinkingLevel } = await getConfig();
   const audioBase64 = toBase64(audio.bytes);
 
-  // Retry transient provider failures, mirroring /api/transcribe/full.
+  // Retry only transient provider failures; a timeout or 4xx would just repeat a paid whole-file call.
   let result: TranscribeResult | null = null;
   let lastError: Error | null = null;
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -103,21 +115,21 @@ export async function transcribeForApi(
       break;
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
-      if (attempt < MAX_RETRIES) {
-        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
-      }
+      if (attempt >= MAX_RETRIES || !isTransientProviderError(lastError)) break;
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
     }
   }
 
   if (lastError || !result || !result.text) {
     reportError(lastError ?? new Error("empty transcript"), { route: "api/transcribe-core", userId: auth.userId, client });
+    await release();
     const { message, code, status } = toClientError(lastError, "Transcription failed. Please try again.");
     return { status, code, message };
   }
 
-  // Bill what Gemini actually heard; fall back to a typical bitrate when it reports no audio tokens.
+  // Bill what Gemini actually heard; fall back to the estimate when it reports no audio tokens.
   const measured = secondsFromAudioTokens(result.usage?.audioTokens);
-  const seconds = measured !== null && Number.isFinite(measured) ? measured : typicalSecondsFromBytes(bytes, audio.mimeType);
+  const seconds = measured !== null && Number.isFinite(measured) ? measured : estimated;
   const durationSeconds = Math.round(seconds);
   const credits = creditsForSeconds(seconds);
 
@@ -141,18 +153,30 @@ export async function transcribeForApi(
     console.error("gemini_usage insert failed:", err);
   }
 
-  const { data: deductData, error: deductError } = await db.rpc("deduct_n_credits", {
-    p_user_id: auth.userId,
-    p_amount: credits,
-    p_description: `API transcription: ${durationSeconds}s audio`,
-  });
-  if (deductError) {
-    reportError(deductError, { route: "api/transcribe-core", step: "deduct", userId: auth.userId });
-    return { status: 500, code: "billing_failed", message: "Billing failed. Please retry." };
+  // An account blocked mid-request gets nothing and keeps its credits.
+  const { data: latest } = await db.from("profiles").select("is_blocked").eq("id", auth.userId).maybeSingle();
+  if (latest?.is_blocked) {
+    await release();
+    return { status: 403, code: "account_suspended", message: "This account is suspended." };
   }
-  // Unpaid work is never returned: the measured length can exceed the pre-check.
-  if (!deductData?.[0]?.success) return insufficient;
-  const creditsRemaining: number = deductData[0].credits_remaining;
+
+  // Settle the hold to the measured length: one net 'transcription' ledger row.
+  // api_settle_hold is idempotent, so one retry recovers a response lost after the commit.
+  const description = `API transcription: ${durationSeconds}s audio`;
+  let { data: settled, error: settleError } = await settle(credits, description);
+  if (settleError) ({ data: settled, error: settleError } = await settle(credits, description));
+  if (settleError || !settled?.[0]?.success) {
+    if (settleError) reportError(settleError, { route: "api/transcribe-core", step: "settle", userId: auth.userId, holdId });
+    // Unpaid work is never returned: the measured length can exceed the hold plus the balance.
+    await release();
+    if (settleError) return billingFailed;
+    if (settled?.[0]?.reason === "already_settled") {
+      // The stale-hold sweeper released it: the request ran past 30 minutes.
+      return { status: 504, code: "request_expired", message: "This request took too long and was cancelled. You were not charged; please retry." };
+    }
+    return insufficient;
+  }
+  const creditsRemaining: number = settled[0].credits_remaining;
 
   const { data: saved, error: saveError } = await db
     .from("transcriptions")

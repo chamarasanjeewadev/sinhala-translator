@@ -54,6 +54,15 @@
 				"type": "ratelimit",
 				"namespace_id": "1002",
 				"simple": { "limit": 15, "period": 60 }
+			},
+			{
+				// Public API + MCP, keyed per client IP before the API key is looked up,
+				// so floods of made-up keys can't hammer Supabase. Generous: one agency
+				// server may call with several keys. Consumed in src/lib/api/keys.ts.
+				"name": "API_IP_RATE_LIMITER",
+				"type": "ratelimit",
+				"namespace_id": "1003",
+				"simple": { "limit": 300, "period": 60 }
 			}
 		]
 	},

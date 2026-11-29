@@ -4,7 +4,7 @@ interface RateLimitBinding {
   limit(opts: { key: string }): Promise<{ success: boolean }>;
 }
 
-export type RateLimiterBinding = "TRANSCRIBE_RATE_LIMITER" | "TRANSLATE_RATE_LIMITER";
+export type RateLimiterBinding = "TRANSCRIBE_RATE_LIMITER" | "TRANSLATE_RATE_LIMITER" | "API_IP_RATE_LIMITER";
 
 /**
  * Best-effort rate limit via the Cloudflare Workers Rate Limiting API

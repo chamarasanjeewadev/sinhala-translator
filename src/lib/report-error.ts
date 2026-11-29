@@ -41,6 +41,23 @@ export function reportError(error: unknown, context: ReportContext): void {
 const SERVICE_BUSY_PATTERN =
   /\b429\b|\b503\b|too many requests|resource[_ ]?exhausted|quota|prepayment|depleted|rate.?limit|overloaded|unavailable/i;
 
+// Worth retrying: rate limits, 5xx and network failures. Timeouts and 4xx are not
+// (a timed-out whole-file call already cost a full Gemini job).
+const TRANSIENT_PATTERN =
+  /\b(429|500|502|503|504)\b|too many requests|resource[_ ]?exhausted|overloaded|unavailable|internal error|fetch failed|network|ECONNRESET/i;
+
+export function isTransientProviderError(error: unknown): boolean {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  return !/timeout/i.test(raw) && TRANSIENT_PATTERN.test(raw);
+}
+
+// Web chunks are cheap, and blocked/empty Gemini candidates are often random, so retry everything
+// except timeouts and 4xx client errors (Gemini "[400 Bad Request]", Speech-to-Text "(400)"), 429 aside.
+export function isRetryableChunkError(error: unknown): boolean {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  return !/timeout/i.test(raw) && !/[[(]4(?!29)\d\d\b/.test(raw);
+}
+
 /**
  * Map an internal error to a SAFE, generic client payload. The raw error text
  * is never surfaced — only a fixed message plus a machine code. Report the real

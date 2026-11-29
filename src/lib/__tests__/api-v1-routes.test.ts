@@ -21,7 +21,12 @@ const { authenticateApiKey } = await import("@/lib/api/keys");
 const { transcribeForApi, getCredits } = await import("@/lib/api/transcribe-core");
 const { readUpload, fetchAudioUrl, MAX_AUDIO_BYTES } = await import("@/lib/api/audio-input");
 const { checkRateLimit } = await import("@/lib/rate-limit");
-const { POST } = await import("@/app/api/v1/transcribe/route");
+const route = await import("@/app/api/v1/transcribe/route");
+// Real clients send Content-Length; test Requests don't, so add a nominal one unless a test sets it.
+const POST = (r: Request) => {
+  if (!r.headers.has("content-length")) r.headers.set("content-length", "1");
+  return route.POST(r);
+};
 const credits = await import("@/app/api/v1/credits/route");
 const openapi = await import("@/app/api/v1/openapi.json/route");
 
@@ -38,6 +43,32 @@ beforeEach(() => {
 });
 
 describe("POST /api/v1/transcribe", () => {
+  it("413s an oversized body without Content-Length (chunked) without parsing it", async () => {
+    const big = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (let i = 0; i < 16; i++) c.enqueue(new Uint8Array(1024 * 1024));
+        c.close();
+      },
+    });
+    const req = new Request(url, { method: "POST", body: big, headers: { "content-type": "application/json" }, duplex: "half" } as RequestInit);
+    const res = await route.POST(req);
+    expect(res.status).toBe(413);
+    expect(fetchAudioUrl).not.toHaveBeenCalled();
+  });
+
+  it("accepts a small body without Content-Length (chunked / HTTP/2 stream)", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(JSON.stringify({ audio_url: "https://x.test/a.ogg" })));
+        c.close();
+      },
+    });
+    const req = new Request(url, { method: "POST", body, headers: { "content-type": "application/json" }, duplex: "half" } as RequestInit);
+    const res = await route.POST(req);
+    expect(res.status).toBe(200);
+    expect(fetchAudioUrl).toHaveBeenCalledWith("https://x.test/a.ogg");
+  });
+
   it("passes auth errors through", async () => {
     vi.mocked(authenticateApiKey).mockResolvedValue({ status: 401, code: "invalid_api_key", message: "nope" });
     const res = await POST(new Request(url, { method: "POST", body: "{}" }));
@@ -165,6 +196,17 @@ describe("GET /api/v1/credits", () => {
   it("passes auth errors through", async () => {
     vi.mocked(authenticateApiKey).mockResolvedValue({ status: 401, code: "missing_api_key", message: "key" });
     expect((await credits.GET(req())).status).toBe(401);
+  });
+});
+
+describe("GET /api/v1/credits rate limit", () => {
+  it("429s over the per-key limit without reading the balance", async () => {
+    vi.mocked(checkRateLimit).mockResolvedValue(false);
+    const res = await credits.GET(new Request("https://helavoice.lk/api/v1/credits"));
+    expect(res.status).toBe(429);
+    expect(await errorCode(res)).toBe("rate_limited");
+    expect(checkRateLimit).toHaveBeenCalledWith("api:k1");
+    expect(getCredits).not.toHaveBeenCalled();
   });
 });
 

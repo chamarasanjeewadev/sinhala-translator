@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { authenticateApiKey, generateApiKey, hashApiKey, isApiError } from "../api/keys";
 
 vi.mock("@/lib/report-error", () => ({ reportError: vi.fn() }));
+vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: vi.fn(async () => true) }));
 import { reportError } from "@/lib/report-error";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 type Row = Record<string, unknown> | null;
 type DbError = { message: string } | null;
@@ -15,17 +17,18 @@ function fakeDb(
   errors: { api_keys?: DbError; profiles?: DbError } = {}
 ) {
   const filters: Record<string, unknown[][]> = { api_keys: [], profiles: [] };
+  const updates: Record<string, number> = {};
   const from = vi.fn((table: "api_keys" | "profiles") => {
     const chain = {
       select: () => chain,
       eq: (...args: unknown[]) => (filters[table].push(["eq", ...args]), chain),
       is: (...args: unknown[]) => (filters[table].push(["is", ...args]), chain),
       maybeSingle: async () => ({ data: tables[table] ?? null, error: errors[table] ?? null }),
-      update: () => ({ eq: async () => ({ error: null }) }),
+      update: () => ((updates[table] = (updates[table] ?? 0) + 1), { eq: async () => ({ error: null }) }),
     };
     return chain;
   });
-  return { db: { from } as unknown as SupabaseClient, from, filters };
+  return { db: { from } as unknown as SupabaseClient, from, filters, updates };
 }
 
 const req = (auth?: string) =>
@@ -137,5 +140,30 @@ describe("authenticateApiKey", () => {
     expect(isApiError(auth)).toBe(false);
     expect(auth).toEqual({ userId: "u1", keyId: "k1" });
     expect(filters.profiles).toContainEqual(["eq", "id", "u1"]);
+  });
+});
+
+describe("authenticateApiKey limits", () => {
+  const key = "hv_live_" + "a".repeat(32);
+  const valid = { api_keys: { id: "k1", user_id: "u1", revoked_at: null, last_used_at: null }, profiles: { is_blocked: false } };
+
+  it("429s an IP over its limit before touching the database", async () => {
+    vi.mocked(checkRateLimit).mockResolvedValueOnce(false);
+    const { db, from } = fakeDb(valid);
+    const r = new Request("https://helavoice.lk/api/v1/x", {
+      headers: { Authorization: `Bearer ${key}`, "cf-connecting-ip": "203.0.113.9" },
+    });
+    expect(await authenticateApiKey(r, db)).toMatchObject({ status: 429, code: "rate_limited" });
+    expect(checkRateLimit).toHaveBeenCalledWith("api-ip:203.0.113.9", "API_IP_RATE_LIMITER");
+    expect(from).not.toHaveBeenCalled();
+  });
+
+  it("writes last_used_at at most once a minute", async () => {
+    const stale = fakeDb(valid);
+    expect(await authenticateApiKey(req(`Bearer ${key}`), stale.db)).toEqual({ userId: "u1", keyId: "k1" });
+    expect(stale.updates.api_keys).toBe(1);
+    const fresh = fakeDb({ ...valid, api_keys: { ...valid.api_keys, last_used_at: new Date().toISOString() } });
+    expect(await authenticateApiKey(req(`Bearer ${key}`), fresh.db)).toEqual({ userId: "u1", keyId: "k1" });
+    expect(fresh.updates.api_keys).toBeUndefined();
   });
 });

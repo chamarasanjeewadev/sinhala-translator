@@ -10,7 +10,10 @@ vi.mock("@/lib/api/keys", async (orig) => ({
   authenticateApiKey: vi.fn(),
 }));
 
+vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: vi.fn() }));
+
 const { authenticateApiKey } = await import("@/lib/api/keys");
+const { checkRateLimit } = await import("@/lib/rate-limit");
 const route = await import("@/app/api/mcp/route");
 
 const ctx = () => ({
@@ -18,7 +21,6 @@ const ctx = () => ({
   transcribe: vi.fn().mockResolvedValue(transcript),
   fetchAudio: vi.fn().mockResolvedValue(audio),
   getCredits: vi.fn().mockResolvedValue(42),
-  rateLimit: vi.fn().mockResolvedValue(true),
 });
 
 type Schema = { type: string; additionalProperties: boolean; required: string[] };
@@ -88,19 +90,6 @@ describe("handleMcpMessage", () => {
     expect(res.result.isError).toBeUndefined();
     expect(c.fetchAudio).toHaveBeenCalledWith("https://x.test/a.ogg");
     expect(c.transcribe).toHaveBeenCalledWith({ auth, audio, conversation: false, timestamps: true, client: "mcp" });
-  });
-
-  it("rate limit runs before fetching audio_url → isError", async () => {
-    const c = ctx();
-    c.rateLimit.mockResolvedValue(false);
-    const res = (await handleMcpMessage(
-      rpc("tools/call", { name: "transcribe_audio", arguments: { audio_url: "https://x.test/a.ogg" } }),
-      c
-    )) as Res;
-    expect(res.result.isError).toBe(true);
-    expect(c.rateLimit).toHaveBeenCalledWith("api:k1");
-    expect(c.fetchAudio).not.toHaveBeenCalled();
-    expect(c.transcribe).not.toHaveBeenCalled();
   });
 
   it("fetch ApiError becomes an isError tool result", async () => {
@@ -173,6 +162,33 @@ describe("/api/mcp route", () => {
 
   beforeEach(() => {
     vi.mocked(authenticateApiKey).mockReset().mockResolvedValue(auth);
+    vi.mocked(checkRateLimit).mockReset().mockResolvedValue(true);
+  });
+
+  it("403s a foreign browser Origin before auth; allows our own, localhost and none", async () => {
+    const withOrigin = (origin: string) =>
+      route.POST(new Request(url, { method: "POST", body: JSON.stringify(rpc("ping")), headers: { origin } }));
+    const res = await withOrigin("https://evil.example");
+    expect(res.status).toBe(403);
+    expect(authenticateApiKey).not.toHaveBeenCalled();
+    expect((await withOrigin("https://helavoice.lk")).status).toBe(200);
+    expect((await withOrigin("http://localhost:6274")).status).toBe(200);
+    expect((await post(JSON.stringify(rpc("ping")))).status).toBe(200);
+  });
+
+  it("429s tools/call over the per-key limit, but not handshake or listing", async () => {
+    vi.mocked(checkRateLimit).mockResolvedValue(false);
+    expect((await post(JSON.stringify(rpc("tools/list")))).status).toBe(200);
+    expect((await post(JSON.stringify(rpc("initialize", { protocolVersion: "2025-06-18" })))).status).toBe(200);
+    expect(checkRateLimit).not.toHaveBeenCalled();
+    const res = await post(JSON.stringify(rpc("tools/call", { name: "get_credit_balance", arguments: {} }, 7)));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ id: 7, error: { code: -32000 } });
+    expect(checkRateLimit).toHaveBeenCalledWith("api:k1");
+    // A notification (no id) gets the status but no JSON-RPC body.
+    const note = await post(JSON.stringify({ jsonrpc: "2.0", method: "tools/call", params: { name: "get_credit_balance", arguments: {} } }));
+    expect(note.status).toBe(429);
+    expect(await note.text()).toBe("");
   });
 
   it("401 with WWW-Authenticate and JSON-RPC error", async () => {

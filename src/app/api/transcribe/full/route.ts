@@ -1,7 +1,7 @@
 import { createClientFromRequest } from "@/lib/supabase/request";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { privateJson } from "@/lib/api-response";
-import { reportError, toClientError } from "@/lib/report-error";
+import { isRetryableChunkError, reportError, toClientError } from "@/lib/report-error";
 import { checkRateLimit } from "@/lib/rate-limit";
 import {
   transcribeAudio,
@@ -130,9 +130,8 @@ export async function POST(request: Request) {
     } catch (err) {
       lastError = err instanceof Error ? err : new Error(String(err));
       console.error(`Transcription attempt ${attempt + 1} failed:`, lastError.message);
-      if (attempt < MAX_RETRIES) {
-        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
-      }
+      if (attempt >= MAX_RETRIES || !isRetryableChunkError(lastError)) break;
+      await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
     }
   }
 

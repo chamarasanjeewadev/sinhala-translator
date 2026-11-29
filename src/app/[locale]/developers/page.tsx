@@ -59,13 +59,14 @@ const ERRORS: Array<[number, string, string]> = [
   [402, "insufficient_credits", "Not enough credits for this audio. Nothing is charged."],
   [403, "account_suspended", "The account that owns the key is suspended."],
   [413, "file_too_large", `The audio is larger than ${MAX_MB} MB.`],
-  [429, "rate_limited", "Too many requests with this key. Slow down and retry."],
+  [429, "rate_limited", "Too many requests with this key or from your IP address. Slow down and retry."],
   [500, "GENERATION_FAILED", "Transcription failed. Nothing is charged; retry."],
   [500, "billing_failed", "Charging credits failed, so no transcript is returned. Retry."],
   [500, "not_configured", "Transcription is not configured on our side. Contact us."],
   [503, "SERVICE_BUSY", "The transcription service is busy. Retry in a few minutes."],
   [503, "service_unavailable", "Temporary problem on our side. Retry."],
   [503, "auth_unavailable", "Key checking is temporarily unavailable. Retry."],
+  [504, "request_expired", "The request ran for over 30 minutes and was cancelled. Nothing is charged; retry."],
 ];
 
 const CURL_FILE = `curl https://helavoice.lk/api/v1/transcribe \\
@@ -272,7 +273,7 @@ export default async function DevelopersPage({ params }: Props) {
           <ul className="mb-6 list-disc space-y-2 pl-6 font-sans text-base leading-relaxed text-muted-ink">
             <li>Maximum file size: {MAX_MB} MB per request.</li>
             <li>Formats: OGG/Opus (WhatsApp voice notes), MP3, M4A (audio/mp4), AAC, WAV, FLAC and WebM.</li>
-            <li>Rate limit: 60 transcription requests per minute per API key. Above that you get HTTP 429.</li>
+            <li>Rate limit: 60 requests per minute per API key, shared by transcription, credit checks and MCP tool calls (MCP setup and tool listing are free), plus 300 requests per minute per IP address. Above that you get HTTP 429.</li>
             <li>One file per request; the transcript comes back in the same response, so long recordings take longer to answer.</li>
           </ul>
         </section>

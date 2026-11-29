@@ -9,6 +9,29 @@ const MULTIPART_OVERHEAD = 1024 * 1024;
 
 const invalid = (message: string): ApiError => ({ status: 400, code: "invalid_request", message });
 
+async function readCapped(body: ReadableStream<Uint8Array>, cap: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > cap) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
+}
+
 export async function POST(request: Request) {
   const auth = await authenticateApiKey(request);
   if (isApiError(auth)) return apiError(auth);
@@ -19,8 +42,18 @@ export async function POST(request: Request) {
   }
 
   // Reject oversized bodies before buffering them.
-  if (Number(request.headers.get("content-length")) > MAX_AUDIO_BYTES + MULTIPART_OVERHEAD) {
-    return apiError({ status: 413, code: "file_too_large", message: `Audio exceeds the ${MAX_AUDIO_BYTES / (1024 * 1024)} MB limit` });
+  const limit = MAX_AUDIO_BYTES + MULTIPART_OVERHEAD;
+  const tooLarge: ApiError = { status: 413, code: "file_too_large", message: `Audio exceeds the ${MAX_AUDIO_BYTES / (1024 * 1024)} MB limit` };
+  if (Number(request.headers.get("content-length")) > limit) return apiError(tooLarge);
+  if (request.headers.get("content-length") === null && request.body) {
+    // Chunked / HTTP/2 streamed body: read it with a byte cap, then parse the buffered copy.
+    const capped = await readCapped(request.body, limit);
+    if (!capped) return apiError(tooLarge);
+    // Drop the streaming framing headers: the rebuilt body has a fixed length.
+    const headers = new Headers(request.headers);
+    headers.delete("transfer-encoding");
+    headers.delete("content-length");
+    request = new Request(request.url, { method: "POST", headers, body: capped });
   }
 
   let audio: AudioInput | ApiError;
