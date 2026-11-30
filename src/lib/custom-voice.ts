@@ -15,15 +15,17 @@ export async function getCustomVoiceId(userId: string): Promise<string | null> {
 
 /**
  * Creating a voice uses one of Google's 200 project-wide slots and is a biometric
- * copy, so it is limited to admins and accounts that have bought credits.
+ * copy, so it is limited to admins and accounts that have paid money. `purchases`
+ * (Stripe + Apple IAP) is used, not credit_transactions type=purchase, because the
+ * ledger also logs free promo codes and $0 checkouts as "purchase".
  */
 export async function canCreateCustomVoice(userId: string, isAdmin: boolean): Promise<boolean> {
   if (isAdmin) return true;
   const { data, error } = await createAdminClient()
-    .from("credit_transactions")
+    .from("purchases")
     .select("id")
     .eq("user_id", userId)
-    .eq("type", "purchase")
+    .gt("amount_cents", 0)
     .limit(1);
   if (error) throw error;
   return (data?.length ?? 0) > 0;

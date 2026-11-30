@@ -5,7 +5,7 @@
  * project (max 200, expire after a year without use), so we keep only the id.
  */
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
-const VOICE_MODEL = "gemini-3.8-flash-tts"; // the model Google's replication docs create voices with
+export const VOICE_MODEL = "gemini-3.8-flash-tts"; // the model Google's replication docs create voices with
 
 /** Google could not verify the recordings (wrong consent line, different speaker, synthetic audio…). */
 export class VoiceRejectedError extends Error {}

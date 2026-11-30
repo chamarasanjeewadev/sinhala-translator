@@ -53,6 +53,10 @@ export async function POST(request: Request) {
       return privateJson({ error: "Your own voice unlocks after your first credit purchase.", code: "VOICE_NOT_ALLOWED" }, { status: 403 });
     }
 
+    // formData() buffers the whole body, so refuse oversized uploads before reading it.
+    if (Number(request.headers.get("content-length") ?? 0) > 2 * MAX_CLIP_BYTES + 64 * 1024) {
+      return privateJson({ error: "The recordings are too large.", code: "BAD_RECORDING" }, { status: 413 });
+    }
     let form: FormData;
     try {
       form = await request.formData();
@@ -96,13 +100,20 @@ export async function POST(request: Request) {
     }
 
     // Replace: only after the new voice exists, so a failed re-record keeps the old one.
-    const { error: saveError } = await admin
-      .from("tts_custom_voices")
-      .upsert({ user_id: user.id, voice_id: voiceId, created_at: new Date().toISOString() });
-    if (saveError) {
+    // Compare-and-swap on the id we read, so two parallel requests (or a parallel DELETE)
+    // can't overwrite a row and strand a voice at Google that nothing references.
+    const row = { voice_id: voiceId, created_at: new Date().toISOString() };
+    const { data: saved, error: saveError } = previousId
+      ? await admin.from("tts_custom_voices").update(row).eq("user_id", user.id).eq("voice_id", previousId).select("user_id")
+      : await admin.from("tts_custom_voices").insert({ user_id: user.id, ...row }).select("user_id");
+    const lostRace = !saveError ? !saved?.length : saveError.code === "23505";
+    if (saveError || lostRace) {
       await deleteVoice(apiKey, voiceId).catch(() => {}); // don't strand a slot we can't reference
+      if (lostRace) return privateJson({ error: "Your voice changed in another tab. Please try again.", code: "VOICE_CONFLICT" }, { status: 409 });
       throw saveError;
     }
+    // shortcut: a failed delete here (and auth-user deletion) leaves the old voice at Google
+    // until its 1-year expiry, uncounted by the cap; add a reconcile job if slots run low.
     if (previousId) await deleteVoice(apiKey, previousId).catch((err) => reportError(err, { route: "text-to-speech:voice:replace", userId: user.id }));
     return privateJson({ ok: true });
   } catch (err) {
@@ -122,7 +133,8 @@ export async function DELETE(request: Request) {
     const voiceId = await getCustomVoiceId(user.id);
     if (voiceId) {
       await deleteVoice(apiKey, voiceId); // throws on failure: keep the row so the user can retry
-      const { error } = await createAdminClient().from("tts_custom_voices").delete().eq("user_id", user.id);
+      // Match the id too: if a re-record swapped in a new voice meanwhile, keep that row.
+      const { error } = await createAdminClient().from("tts_custom_voices").delete().eq("user_id", user.id).eq("voice_id", voiceId);
       if (error) throw error;
     }
     return privateJson({ ok: true });

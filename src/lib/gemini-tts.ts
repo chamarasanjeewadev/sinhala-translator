@@ -1,4 +1,4 @@
-
+import { VOICE_MODEL } from "./gemini-voices";
 /**
  * Sinhala speech via Gemini TTS over REST (works on Cloudflare Workers, uses the
  * same GOOGLE_CLOUD_API_KEY as the other Gemini calls). The classic Cloud
@@ -51,9 +51,12 @@ export async function synthesizeSinhalaSpeech(opts: {
 }): Promise<TtsResult> {
   const { apiKey, text, voice, timeoutMs = 90000 } = opts;
   if (!apiKey) throw new Error("API Key is missing. Please ensure GOOGLE_CLOUD_API_KEY is configured.");
-  const model = process.env.GEMINI_TTS_MODEL || DEFAULT_TTS_MODEL;
   // A stored custom voice (replication) is passed by its voice_… id; presets by name.
-  const voiceConfig = voice.startsWith("voice_") ? { voice } : { prebuiltVoiceConfig: { voiceName: voice } };
+  const custom = voice.startsWith("voice_");
+  // shortcut: speak a replicated voice with the model it was made on (safe, ~1.5× the
+  // flash-lite price); switch to flash-lite once a real voice is confirmed to work there.
+  const model = custom ? VOICE_MODEL : process.env.GEMINI_TTS_MODEL || DEFAULT_TTS_MODEL;
+  const voiceConfig = custom ? { voice } : { prebuiltVoiceConfig: { voiceName: voice } };
   const body = JSON.stringify({
     contents: [{ parts: [{ text }] }],
     generationConfig: {

@@ -62,14 +62,16 @@ function ClipRecorder({
   }, []);
 
   const start = async () => {
+    if (streamRef.current) return; // a second tap while the permission prompt is open
     let stream: MediaStream;
+    let rec: MediaRecorder;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      rec = new MediaRecorder(stream);
     } catch {
+      release();
       return void toast.error(l.micError);
     }
-    streamRef.current = stream;
-    const rec = new MediaRecorder(stream);
     const parts: Blob[] = [];
     rec.ondataavailable = (e) => e.data.size > 0 && parts.push(e.data);
     rec.onstop = async () => {
