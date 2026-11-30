@@ -33,6 +33,7 @@ export function Footer({ locale, dict }: FooterProps) {
     { href: "/english-to-sinhala", label: d.footerEnSi },
     { href: "/sinhala-to-english", label: d.footerSiEn },
     { href: "/sinhala-text-to-speech", label: d.footerTts },
+    { href: "/sinhala-voice-clone", label: d.footerVoiceClone },
     { href: "/sinhala-scan-to-text", label: d.footerScan },
     { href: "/qr-code-generator", label: d.footerQrGenerator },
     { href: "/blog", label: d.footerBlog },

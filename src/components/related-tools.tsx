@@ -12,6 +12,7 @@ const LINKS: { id: string; href: string; tool: ToolKey }[] = [
   { id: "enSi", href: "/english-to-sinhala", tool: "translate" },
   { id: "subtitles", href: "/subtitles", tool: "subtitles" },
   { id: "textToSpeech", href: "/sinhala-text-to-speech", tool: "textToSpeech" },
+  { id: "voiceClone", href: "/sinhala-voice-clone", tool: "voiceClone" },
   { id: "scanToText", href: "/sinhala-scan-to-text", tool: "scanToText" },
 ];
 
