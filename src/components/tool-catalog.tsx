@@ -1,5 +1,6 @@
 import {
   AudioLines,
+  AudioWaveform,
   Captions,
   Keyboard,
   Languages,
@@ -28,7 +29,7 @@ export type Tone = keyof typeof TONES;
 /** What a tool costs. Mirrors the API routes: free = no credits ever; trial = a free allowance on an account, then credits; credits = every use is paid from credits. */
 export type ToolCost = "free" | "trial" | "credits";
 
-export type ToolKey = "transcribe" | "subtitles" | "singlishTool" | "voiceTyping" | "translate" | "textToSpeech" | "scanToText" | "qrGenerator";
+export type ToolKey = "transcribe" | "subtitles" | "singlishTool" | "voiceTyping" | "translate" | "textToSpeech" | "voiceClone" | "scanToText" | "qrGenerator";
 
 export const TOOLS: {
   key: ToolKey;
@@ -43,6 +44,7 @@ export const TOOLS: {
   { key: "transcribe", href: "/sinhala-audio-to-text", appHref: "/dashboard", icon: Mic, tone: "mint", isNew: false, cost: "credits" },
   { key: "subtitles", href: "/subtitles", appHref: "/dashboard/subtitles", icon: Captions, tone: "pink", isNew: false, cost: "credits" },
   { key: "textToSpeech", href: "/sinhala-text-to-speech", icon: AudioLines, tone: "sky", isNew: true, cost: "trial" },
+  { key: "voiceClone", href: "/sinhala-voice-clone", icon: AudioWaveform, tone: "pink", isNew: true, cost: "credits" },
   { key: "scanToText", href: "/sinhala-scan-to-text", icon: ScanText, tone: "lilac", isNew: true, cost: "trial" },
   { key: "translate", href: "/english-to-sinhala", icon: Languages, tone: "peach", isNew: true, cost: "free" },
   { key: "voiceTyping", href: "/sinhala-voice-typing", icon: Speech, tone: "red", isNew: true, cost: "free" },
