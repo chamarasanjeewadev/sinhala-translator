@@ -13,7 +13,6 @@ type Props = {
   params: Promise<{ slug: string; locale: string }>;
 };
 
-export const dynamic = "force-static";
 export const dynamicParams = false;
 
 const HOW_TO_SLUG = "how-to-transcribe-sinhala-audio-to-text";

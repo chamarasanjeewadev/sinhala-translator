@@ -36,8 +36,6 @@ export function generateStaticParams() {
   return locales.map((locale) => ({ locale }));
 }
 
-export const dynamic = 'force-static';
-
 export default async function BlogPage({ params }: Props) {
   const { locale } = await params;
   const posts = getAllPosts().filter((post) => (post.language || "en") === locale);
