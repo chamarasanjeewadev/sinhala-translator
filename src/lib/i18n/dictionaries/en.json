@@ -119,7 +119,7 @@
       },
       {
         "q": "Can HelaVoice turn Sinhala text into speech?",
-        "a": "Yes, with a separate tool. Our Sinhala text to speech tool reads typed Sinhala aloud in a choice of eight voices, and you can download the audio as a WAV file."
+        "a": "Yes, with a separate tool. Our Sinhala text to speech tool reads typed Sinhala aloud in a choice of women’s and men’s voices, or your own voice, and you can download the audio as a WAV file."
       },
       {
         "q": "How accurate is HelaVoice for Sinhala speech-to-text?",
@@ -1209,7 +1209,7 @@
     "faqItems": [
       {
         "q": "What is a Sinhala voice generator?",
-        "a": "A Sinhala voice generator turns written Sinhala into spoken audio. Our Sinhala text to speech tool does this with AI voices: type or paste Sinhala (or type Singlish), pick one of eight voices and download the result as a WAV file."
+        "a": "A Sinhala voice generator turns written Sinhala into spoken audio. Our Sinhala text to speech tool does this with AI voices: type or paste Sinhala (or type Singlish), pick a voice and download the result as a WAV file."
       },
       {
         "q": "Is Sinhala text to speech free?",
@@ -1229,7 +1229,7 @@
       },
       {
         "q": "Which voices are available?",
-        "a": "Eight voices with different characters — firm, breezy, youthful, warm, upbeat and more. Pick one before you generate."
+        "a": "Women’s and men’s voices with different characters — firm, breezy, youthful, warm, upbeat and more. Press play to hear each one before you choose. After your first credit purchase you can also record about 20 seconds and use your own voice."
       }
     ],
     "ctaTitle": "Need Sinhala speech turned into text?",
