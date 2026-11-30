@@ -13,6 +13,7 @@ const PAGES = [
   "/sinhala-voice-typing",
   "/subtitles",
   "/sinhala-text-to-speech",
+  "/sinhala-voice-clone",
   "/english-to-sinhala",
   "/sinhala-to-english",
   "/singlish-to-sinhala",
@@ -63,13 +64,16 @@ test("nav + footer links resolve (en + si) @public", async ({ page, request }) =
   expect(broken, "broken nav/footer links").toEqual([]);
 });
 
-test("TTS page shows the 'Your own voice' section @public", async ({ page }) => {
-  await page.goto("/sinhala-text-to-speech");
-  const my = en.textToSpeech.myVoice;
-  await expect(page.getByText(my.title, { exact: true })).toBeVisible();
-  // Signed out: the call to action asks to log in rather than record.
-  await expect(page.getByRole("button", { name: my.loginNeeded })).toBeVisible();
-});
+for (const path of ["/sinhala-text-to-speech", "/sinhala-voice-clone"]) {
+  test(`${path} shows the 'Your own voice' section @public`, async ({ page }) => {
+    await page.goto(path);
+    const my = en.textToSpeech.myVoice;
+    // The panel heading; /sinhala-voice-clone's hero badge carries the same words.
+    await expect(page.getByRole("paragraph").filter({ hasText: new RegExp(`^${my.title}$`) })).toBeVisible();
+    // Signed out: the call to action asks to log in rather than record.
+    await expect(page.getByRole("button", { name: my.loginNeeded })).toBeVisible();
+  });
+}
 
 test("sitemap.xml lists both locales @public", async ({ request }) => {
   const res = await request.get("/sitemap.xml");
@@ -78,6 +82,7 @@ test("sitemap.xml lists both locales @public", async ({ request }) => {
   const xml = await res.text();
   expect(xml).toContain("<urlset");
   expect(xml).toContain("/sinhala-text-to-speech");
+  expect(xml).toContain("/sinhala-voice-clone");
   expect(xml).toContain("/si/");
   expect(xml).toContain(`/blog/${firstPost("en")}`);
   expect(xml).toContain(`/si/blog/${firstPost("si")}`);
