@@ -1,12 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   TTS_CHARS_PER_CREDIT,
   TTS_FREE_CHARS,
   TTS_VOICES,
+  TTS_VOICE_GENDER,
   isTtsVoice,
   ttsCharge,
 } from "../text-to-speech";
-import { toWav, wavSeconds } from "../gemini-tts";
+import { synthesizeSinhalaSpeech, toWav, wavSeconds } from "../gemini-tts";
 
 const F = TTS_FREE_CHARS;
 const C = TTS_CHARS_PER_CREDIT;
@@ -32,8 +33,38 @@ describe("ttsCharge", () => {
 describe("isTtsVoice", () => {
   it("accepts only the curated voices", () => {
     for (const v of TTS_VOICES) expect(isTtsVoice(v)).toBe(true);
-    expect(isTtsVoice("Zephyr")).toBe(false);
+    expect(isTtsVoice("Fenrir")).toBe(false);
+    expect(isTtsVoice("voice_abc123")).toBe(false); // custom ids go through the "custom" marker, never raw
     expect(isTtsVoice(undefined)).toBe(false);
+  });
+
+  it("labels every voice's gender and offers both", () => {
+    const genders = TTS_VOICES.map((v) => TTS_VOICE_GENDER[v]);
+    expect(genders.every((g) => g === "female" || g === "male")).toBe(true);
+    expect(genders).toContain("female");
+    expect(genders).toContain("male");
+  });
+});
+
+describe("synthesizeSinhalaSpeech voice selection", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // Minimal valid unary response: a 1 s WAV, base64 in inlineData.
+  const wavB64 = () => btoa(String.fromCharCode(...toWav(new Uint8Array(48000))));
+  const speakerOf = async (voice: string) => {
+    const fetchMock = vi.fn(async () => Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: wavB64() } }] } }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await synthesizeSinhalaSpeech({ apiKey: "k", text: "ආයුබෝවන්", voice });
+    const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body);
+    return body.generationConfig.speechConfig.voiceConfig;
+  };
+
+  it("sends a preset by name", async () => {
+    expect(await speakerOf("Kore")).toEqual({ prebuiltVoiceConfig: { voiceName: "Kore" } });
+  });
+
+  it("sends a stored custom voice by its voice_ id", async () => {
+    expect(await speakerOf("voice_abc123")).toEqual({ voice: "voice_abc123" });
   });
 });
 

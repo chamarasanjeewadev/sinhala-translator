@@ -12,14 +12,17 @@ import { readHandoffText } from "@/lib/handoff";
 import { PricingBuyButton } from "@/components/pricing-buy-button";
 import { CREDIT_PACKAGES } from "@/lib/constants";
 import {
+  CUSTOM_VOICE,
   DEFAULT_TTS_VOICE,
   TTS_CHARS_PER_CREDIT,
   TTS_FREE_CHARS,
   TTS_MAX_CHARS,
   TTS_VOICES,
+  TTS_VOICE_GENDER,
   ttsCharge,
   type TtsVoice,
 } from "@/lib/text-to-speech";
+import { MyVoice, type MyVoiceLabels } from "./my-voice";
 
 export type TtsToolLabels = Record<
   | "placeholder" | "singlishOn" | "singlishOff" | "previewIdle" | "voice" | "generate" | "generating"
@@ -27,14 +30,15 @@ export type TtsToolLabels = Record<
   | "loginTitle" | "loginBody" | "signUp" | "logIn" | "noCredits" | "buyCredits" | "tooLong"
   | "rateLimited" | "failed" | "serviceBusy"
   | "noCreditsBody" | "buyStarter" | "seeAllPrices"
-  | "tryExample" | "voiceHint" | "previewVoice" | "stopPreview" | "play" | "pause" | "seek",
+  | "tryExample" | "voiceHint" | "previewVoice" | "stopPreview" | "play" | "pause" | "seek"
+  | "female" | "male",
   string
 >;
 
 
 // Out-of-credits prompt offers the cheapest pack; price and size come from CREDIT_PACKAGES.
 const STARTER = CREDIT_PACKAGES.reduce((a, b) => (b.price < a.price ? b : a));
-type Status = { signedIn: boolean; freeCharsLeft: number; credits: number };
+type Status = { signedIn: boolean; freeCharsLeft: number; credits: number; customVoice: boolean; canCreateVoice: boolean };
 
 // One colour pair per voice so each one is recognisable at a glance.
 const VOICE_HUE: Record<TtsVoice, [string, string]> = {
@@ -46,6 +50,10 @@ const VOICE_HUE: Record<TtsVoice, [string, string]> = {
   Charon: ["#4338ca", "#a5b4fc"],
   Orus: ["#dc2626", "#fca5a5"],
   Achird: ["#0d9488", "#5eead4"],
+  Achernar: ["#7c3aed", "#c4b5fd"],
+  Vindemiatrix: ["#be185d", "#f9a8d4"],
+  Zephyr: ["#0369a1", "#7dd3fc"],
+  Erinome: ["#b45309", "#fdba74"],
 };
 
 // Shown on an empty editor so a first-time visitor can hear something in two clicks.
@@ -81,19 +89,21 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 
 export function TtsTool({
   labels: l,
+  myVoice,
   voiceStyles,
   signupHref,
   loginHref,
   pricingHref,
 }: {
   labels: TtsToolLabels;
+  myVoice: MyVoiceLabels;
   voiceStyles: Record<string, string>;
   signupHref: string;
   loginHref: string;
   pricingHref: string;
 }) {
   const [text, setText] = useState("");
-  const [voice, setVoice] = useState<TtsVoice>(DEFAULT_TTS_VOICE);
+  const [voice, setVoice] = useState<TtsVoice | typeof CUSTOM_VOICE>(DEFAULT_TTS_VOICE);
   const [previewing, setPreviewing] = useState<TtsVoice | null>(null);
   const [singlishOn, setSinglishOn] = useState(true);
   const [status, setStatus] = useState<Status | null>(null);
@@ -123,12 +133,14 @@ export function TtsTool({
     if (t !== null) setText(t.slice(0, TTS_MAX_CHARS));
   }, []);
 
-  // Allowance + balance (also tells us whether the visitor is signed in).
-  useEffect(() => {
+  // Allowance + balance + own-voice state (also tells us whether the visitor is signed in).
+  const loadStatus = () =>
     fetch("/api/text-to-speech")
       .then((r) => (r.ok ? (r.json() as Promise<Status>) : null))
       .then((s) => s && setStatus(s))
       .catch(() => {});
+  useEffect(() => {
+    void loadStatus();
   }, []);
 
   useEffect(() => () => {
@@ -185,6 +197,11 @@ export function TtsTool({
           return void setGate("credits");
         }
         if (res.status === 429) return void toast.error(l.rateLimited);
+        if (data?.code === "NO_CUSTOM_VOICE" || data?.code === "CUSTOM_VOICE_GONE") {
+          setVoice(DEFAULT_TTS_VOICE);
+          void loadStatus();
+          return void toast.error(myVoice.gone);
+        }
         if (data?.code === "TOO_LONG") return void toast.error(l.tooLong.replace("{limit}", String(TTS_MAX_CHARS)));
         return void toast.error(apiErrorMessage(data, { serviceBusy: l.serviceBusy }, l.failed));
       }
@@ -201,7 +218,14 @@ export function TtsTool({
 
       const charged = Number(res.headers.get("X-Tts-Credits-Charged") ?? 0);
       const credits = Number(res.headers.get("X-Credits-Remaining") ?? 0);
-      setStatus({ signedIn: true, freeCharsLeft: Number(res.headers.get("X-Tts-Free-Chars-Left") ?? 0), credits });
+      setStatus((s) => ({
+        customVoice: false,
+        canCreateVoice: false,
+        ...s,
+        signedIn: true,
+        freeCharsLeft: Number(res.headers.get("X-Tts-Free-Chars-Left") ?? 0),
+        credits,
+      }));
       setNote(
         charged > 0
           ? l.resultCharged.replace("{credits}", String(charged)).replace("{left}", String(credits))
@@ -328,7 +352,9 @@ export function TtsTool({
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{v}</span>
-                      <span className="block truncate text-xs text-ink/60">{voiceStyles[v]}</span>
+                      <span className="block truncate text-xs text-ink/60">
+                        {l[TTS_VOICE_GENDER[v]]} · {voiceStyles[v]}
+                      </span>
                     </span>
                     {on && <Check className="ml-1 h-4 w-4 shrink-0 text-[#e0b9ff]" aria-hidden />}
                   </button>
@@ -355,6 +381,16 @@ export function TtsTool({
             })}
           </div>
           <audio ref={sampleRef} preload="none" onEnded={() => setPreviewing(null)} onError={() => setPreviewing(null)} className="hidden" />
+          <MyVoice
+            labels={myVoice}
+            status={status}
+            selected={voice === CUSTOM_VOICE}
+            pricingHref={pricingHref}
+            onSelect={() => setVoice(CUSTOM_VOICE)}
+            onChanged={() => void loadStatus()}
+            onRemoved={() => setVoice(DEFAULT_TTS_VOICE)}
+            onNeedLogin={() => setGate("login")}
+          />
         </div>
 
         {/* generate */}

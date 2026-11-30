@@ -1,4 +1,3 @@
-import type { TtsVoice } from "@/lib/text-to-speech";
 
 /**
  * Sinhala speech via Gemini TTS over REST (works on Cloudflare Workers, uses the
@@ -46,17 +45,20 @@ export function wavSeconds(wav: Uint8Array): number {
 export async function synthesizeSinhalaSpeech(opts: {
   apiKey: string;
   text: string;
-  voice: TtsVoice;
+  /** Preset voice name, or a stored custom voice id (voice_…). */
+  voice: string;
   timeoutMs?: number;
 }): Promise<TtsResult> {
   const { apiKey, text, voice, timeoutMs = 90000 } = opts;
   if (!apiKey) throw new Error("API Key is missing. Please ensure GOOGLE_CLOUD_API_KEY is configured.");
   const model = process.env.GEMINI_TTS_MODEL || DEFAULT_TTS_MODEL;
+  // A stored custom voice (replication) is passed by its voice_… id; presets by name.
+  const voiceConfig = voice.startsWith("voice_") ? { voice } : { prebuiltVoiceConfig: { voiceName: voice } };
   const body = JSON.stringify({
     contents: [{ parts: [{ text }] }],
     generationConfig: {
       responseModalities: ["AUDIO"],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+      speechConfig: { voiceConfig },
     },
   });
 

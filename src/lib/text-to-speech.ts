@@ -19,10 +19,41 @@ export const TTS_VOICES = [
   "Charon",
   "Orus",
   "Achird",
+  "Achernar",
+  "Vindemiatrix",
+  "Zephyr",
+  "Erinome",
 ] as const;
 
 export type TtsVoice = (typeof TTS_VOICES)[number];
 export const DEFAULT_TTS_VOICE: TtsVoice = "Kore";
+
+// Gender as tagged in Google's voice library (GET /v1beta/voices), cross-checked
+// 2026-11-21 by median pitch of Sinhala samples: women 181–222 Hz, men 139–156 Hz.
+export const TTS_VOICE_GENDER: Record<TtsVoice, "female" | "male"> = {
+  Kore: "female",
+  Aoede: "female",
+  Leda: "female",
+  Sulafat: "female",
+  Puck: "male",
+  Charon: "male",
+  Orus: "male",
+  Achird: "male",
+  Achernar: "female",
+  Vindemiatrix: "female",
+  Zephyr: "female",
+  Erinome: "female",
+};
+
+// "Your own voice" (Gemini voice replication). The POST body sends this marker
+// instead of a preset name; the route swaps in the user's stored voice_… id.
+export const CUSTOM_VOICE = "custom";
+export const CUSTOM_VOICE_SOURCE_SECONDS = { min: 10, max: 30 } as const;
+export const CUSTOM_VOICE_CONSENT_MAX_SECONDS = 15;
+export const CUSTOM_VOICE_CONSENT_TEXT =
+  "I am the owner of this voice and I consent to Google using this voice to create a synthetic voice model.";
+// Google caps a project at 200 stored voices; stop signups of new ones before that.
+export const CUSTOM_VOICE_MAX_TOTAL = 180;
 
 export function isTtsVoice(value: unknown): value is TtsVoice {
   return typeof value === "string" && (TTS_VOICES as readonly string[]).includes(value);

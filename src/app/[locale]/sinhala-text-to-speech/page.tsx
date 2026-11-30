@@ -88,6 +88,7 @@ export default async function SinhalaTextToSpeechPage({ params }: Props) {
       <section className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pb-6">
         <TtsTool
           labels={t.ui}
+          myVoice={t.myVoice}
           voiceStyles={t.voiceStyles}
           signupHref={lp("/signup")}
           loginHref={lp("/login")}

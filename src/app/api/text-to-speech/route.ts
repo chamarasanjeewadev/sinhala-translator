@@ -4,8 +4,11 @@ import { privateJson } from "@/lib/api-response";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { reportError, toClientError } from "@/lib/report-error";
 import { synthesizeSinhalaSpeech } from "@/lib/gemini-tts";
+import { voiceExists } from "@/lib/gemini-voices";
+import { canCreateCustomVoice, getCustomVoiceId } from "@/lib/custom-voice";
 import { freeCharsUsed } from "@/lib/tts-usage";
 import {
+  CUSTOM_VOICE,
   DEFAULT_TTS_VOICE,
   TTS_FREE_CHARS,
   TTS_MAX_CHARS,
@@ -23,17 +26,22 @@ export async function GET(request: Request) {
   const {
     data: { user },
   } = await supabase.auth.getUser(bearerToken);
-  if (!user) return privateJson({ signedIn: false, freeCharsLeft: TTS_FREE_CHARS, credits: 0 });
+  if (!user) {
+    return privateJson({ signedIn: false, freeCharsLeft: TTS_FREE_CHARS, credits: 0, customVoice: false, canCreateVoice: false });
+  }
 
   try {
-    const [used, { data: profile }] = await Promise.all([
+    const [used, { data: profile }, customId] = await Promise.all([
       freeCharsUsed(user.id),
-      supabase.from("profiles").select("credits").eq("id", user.id).single(),
+      supabase.from("profiles").select("credits, is_admin").eq("id", user.id).single(),
+      getCustomVoiceId(user.id),
     ]);
     return privateJson({
       signedIn: true,
       freeCharsLeft: Math.max(0, TTS_FREE_CHARS - used),
       credits: profile?.credits ?? 0,
+      customVoice: !!customId,
+      canCreateVoice: await canCreateCustomVoice(user.id, !!profile?.is_admin),
     });
   } catch (err) {
     reportError(err, { route: "text-to-speech:status", userId: user.id });
@@ -70,10 +78,22 @@ export async function POST(request: Request) {
       { status: 413 }
     );
   }
-  if (body.voice !== undefined && !isTtsVoice(body.voice)) {
+  const wantsCustom = body.voice === CUSTOM_VOICE;
+  if (body.voice !== undefined && !wantsCustom && !isTtsVoice(body.voice)) {
     return privateJson({ error: "Unknown voice" }, { status: 400 });
   }
-  const voice = body.voice ?? DEFAULT_TTS_VOICE;
+  // The user's own voice is sent as a marker; resolve it to their stored voice_… id.
+  let customId: string | null = null;
+  if (wantsCustom) {
+    try {
+      customId = await getCustomVoiceId(user.id);
+    } catch (err) {
+      reportError(err, { route: "text-to-speech:custom-voice", userId: user.id });
+      return privateJson({ error: "Could not generate audio. Please try again." }, { status: 500 });
+    }
+    if (!customId) return privateJson({ error: "You have not created your own voice yet.", code: "NO_CUSTOM_VOICE" }, { status: 409 });
+  }
+  const voice: string = wantsCustom ? CUSTOM_VOICE : isTtsVoice(body.voice) ? body.voice : DEFAULT_TTS_VOICE;
 
   const apiKey = process.env.GOOGLE_CLOUD_API_KEY;
   if (!apiKey) return privateJson({ error: "Speech service not configured" }, { status: 500 });
@@ -105,8 +125,13 @@ export async function POST(request: Request) {
 
   let result;
   try {
-    result = await synthesizeSinhalaSpeech({ apiKey, text, voice });
+    result = await synthesizeSinhalaSpeech({ apiKey, text, voice: customId ?? voice });
   } catch (err) {
+    // A 4xx on a custom voice may mean Google expired it (1 year unused): confirm, then drop our row.
+    if (customId && (err as { fatal?: boolean }).fatal && !(await voiceExists(apiKey, customId))) {
+      await createAdminClient().from("tts_custom_voices").delete().eq("user_id", user.id);
+      return privateJson({ error: "Your voice has expired. Please record it again.", code: "CUSTOM_VOICE_GONE" }, { status: 409 });
+    }
     reportError(err, { route: "text-to-speech", userId: user.id, voice });
     const { message, code, status } = toClientError(err, "Could not generate audio. Please try again.");
     return privateJson({ error: message, code }, { status });
