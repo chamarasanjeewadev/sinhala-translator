@@ -125,7 +125,7 @@ export default async function DevelopersPage({ params }: Props) {
         <p className={P}>
           Turn Sinhala speech into Sinhala text from your own software. Send a recording, such as a WhatsApp voice
           note from a customer, and get the transcript back as JSON. Use the REST API from your server, connect an AI
-          assistant through MCP, or add HelaVoice to a ChatGPT Custom GPT.
+          assistant such as ChatGPT through MCP, or add HelaVoice to a ChatGPT Custom GPT.
         </p>
 
         <nav aria-label="On this page" className="mt-8 rounded-2xl border border-paper-3 bg-paper-2 p-5">
@@ -140,6 +140,7 @@ export default async function DevelopersPage({ params }: Props) {
               ["#errors", "Errors"],
               ["#limits", "Limits"],
               ["#mcp", "MCP server"],
+              ["#chatgpt-mcp", "Connect ChatGPT (MCP)"],
               ["#chatgpt", "ChatGPT Custom GPT"],
             ].map(([href, label]) => (
               <li key={href}>
@@ -283,7 +284,9 @@ export default async function DevelopersPage({ params }: Props) {
           <p className={P}>
             Connect an AI assistant that supports the Model Context Protocol to{" "}
             {c("https://helavoice.lk/api/mcp")} (Streamable HTTP). Authenticate with the same{" "}
-            {c("Authorization: Bearer")} header as the REST API. It offers three tools:
+            {c("Authorization: Bearer")} header as the REST API, or sign in with OAuth: apps that offer an OAuth
+            sign-in, such as ChatGPT, send you to helavoice.lk to log in and approve the connection, and then use your
+            account&apos;s credits. No API key is needed for that. It offers three tools:
           </p>
           <ul className="mb-6 list-disc space-y-2 pl-6 font-sans text-base leading-relaxed text-muted-ink">
             <li>
@@ -304,9 +307,30 @@ export default async function DevelopersPage({ params }: Props) {
           <p className={P}>In Claude Code, the same thing from the command line:</p>
           <Code label="Add the MCP server in Claude Code">{MCP_CLI}</Code>
           <p className={P}>
-            Connector screens that only offer an OAuth sign-in are not supported yet, because we authenticate with an
-            API key header. Long recordings can take a while to transcribe, and some MCP clients give up after about
-            60 seconds; for long files, use the REST API.
+            Long recordings can take a while to transcribe, and some MCP clients give up after about 60 seconds; for
+            long files, use the REST API.
+          </p>
+
+          <h3 id="chatgpt-mcp" className={H3}>Connect ChatGPT</h3>
+          <ol className="mb-6 list-decimal space-y-2 pl-6 font-sans text-base leading-relaxed text-muted-ink">
+            <li>
+              In ChatGPT on the web, open{" "}
+              <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer" className={A}>Plugins</a>,
+              select the plus button, then Add custom MCP server.
+            </li>
+            <li>
+              Name it HelaVoice, enter {c("https://helavoice.lk/api/mcp")} as the server URL, and choose OAuth for
+              authentication.
+            </li>
+            <li>Review the warning, continue, and create and install the plugin.</li>
+            <li>When ChatGPT asks, log in to HelaVoice and select Approve.</li>
+            <li>
+              In a chat, type {c("@")}, pick HelaVoice, and ask it to transcribe a public link to a Sinhala voice note
+              or to read some Sinhala text aloud.
+            </li>
+          </ol>
+          <p className={P}>
+            ChatGPT asks before it runs a tool that uses credits. To disconnect, remove the plugin in ChatGPT.
           </p>
         </section>
 

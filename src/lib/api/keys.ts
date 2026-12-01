@@ -4,6 +4,7 @@ import { privateJson } from "@/lib/api-response";
 import { reportError } from "@/lib/report-error";
 import { checkRateLimit } from "@/lib/rate-limit";
 
+/** keyId is the api_keys id, or `user:<id>` for OAuth callers; routes rate-limit on `api:${keyId}`. */
 export type ApiAuth = { userId: string; keyId: string };
 export type ApiError = { status: number; code: string; message: string };
 
@@ -48,6 +49,22 @@ const UNAVAILABLE: ApiError = {
   message: "Authentication is temporarily unavailable. Please retry.",
 };
 
+/** Null when the account may use the API; otherwise the error to return (unknown, suspended, or DB down). */
+export async function accountGate(
+  db: SupabaseClient,
+  userId: string,
+  context: { route: string } & Record<string, unknown>
+): Promise<ApiError | null> {
+  const { data: profile, error } = await db.from("profiles").select("is_blocked").eq("id", userId).maybeSingle();
+  if (error) {
+    reportError(error, { ...context, step: "profiles" });
+    return UNAVAILABLE;
+  }
+  if (!profile) return INVALID;
+  if (profile.is_blocked) return { status: 403, code: "account_suspended", message: "This account is suspended." };
+  return null;
+}
+
 export async function authenticateApiKey(
   request: Request,
   db: SupabaseClient = createAdminClient()
@@ -77,19 +94,8 @@ export async function authenticateApiKey(
   }
   if (!key || key.revoked_at) return INVALID;
 
-  const { data: profile, error: profileError } = await db
-    .from("profiles")
-    .select("is_blocked")
-    .eq("id", key.user_id)
-    .maybeSingle();
-  if (profileError) {
-    reportError(profileError, { route: "api-key-auth", step: "profiles", keyId: key.id });
-    return UNAVAILABLE;
-  }
-  if (!profile) return INVALID;
-  if (profile.is_blocked) {
-    return { status: 403, code: "account_suspended", message: "This account is suspended." };
-  }
+  const denied = await accountGate(db, key.user_id, { route: "api-key-auth", keyId: key.id });
+  if (denied) return denied;
 
   // At most one write a minute per key. Awaited because Workers may drop un-awaited work;
   // a failure must never fail auth.

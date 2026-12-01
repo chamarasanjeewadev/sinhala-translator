@@ -11,6 +11,7 @@ export default function LoginContent() {
   const dict = useDictionary();
   const searchParams = useSearchParams();
   const packageId = searchParams.get("package") ?? undefined;
+  const oauthId = searchParams.get("oauth");
   const pkg = packageId ? CREDIT_PACKAGES.find((p) => p.id === packageId) : null;
 
   if (pkg) {
@@ -56,7 +57,7 @@ export default function LoginContent() {
         <AuthForm mode="login" />
         <p className="text-center text-sm text-muted-foreground">
           {dict.auth.noAccount}{" "}
-          <LocaleLink href="/signup" className="underline hover:text-foreground">
+          <LocaleLink href={oauthId ? `/signup?oauth=${encodeURIComponent(oauthId)}` : "/signup"} className="underline hover:text-foreground">
             {dict.auth.signUpLink}
           </LocaleLink>
         </p>

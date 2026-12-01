@@ -240,8 +240,18 @@ describe("/api/mcp route", () => {
     vi.mocked(authenticateApiKey).mockResolvedValue({ status: 401, code: "missing_api_key", message: "Send your key" });
     const res = await post(JSON.stringify(rpc("ping")));
     expect(res.status).toBe(401);
-    expect(res.headers.get("www-authenticate")).toBe("Bearer");
+    expect(res.headers.get("www-authenticate")).toBe(
+      'Bearer resource_metadata="https://helavoice.lk/.well-known/oauth-protected-resource/api/mcp"'
+    );
     expect(await res.json()).toEqual({ jsonrpc: "2.0", id: null, error: { code: -32001, message: "Send your key" } });
+  });
+
+  it("401 for a rejected OAuth token says invalid_token so the client refreshes", async () => {
+    vi.mocked(authenticateApiKey).mockResolvedValue({ status: 401, code: "invalid_token", message: "Expired" });
+    const res = await post(JSON.stringify(rpc("ping")));
+    expect(res.headers.get("www-authenticate")).toBe(
+      'Bearer error="invalid_token", resource_metadata="https://helavoice.lk/.well-known/oauth-protected-resource/api/mcp"'
+    );
   });
 
   it("invalid JSON → -32700", async () => {

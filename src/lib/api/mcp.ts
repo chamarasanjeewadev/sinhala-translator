@@ -90,8 +90,9 @@ const TOOLS = [
   {
     name: "get_credit_balance",
     title: "Get credit balance",
-    description: "Return the HelaVoice credit balance for this API key. 1 credit = 1 started minute of transcription.",
+    description: "Return the HelaVoice credit balance of the connected account. 1 credit = 1 started minute of transcription.",
     inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
+    annotations: { readOnlyHint: true },
     outputSchema: {
       type: "object",
       properties: { credits: { type: "number", description: "Remaining credits." } },

@@ -47,8 +47,14 @@ export function AuthForm({
   const pkg = packageId
     ? CREDIT_PACKAGES.find((p) => p.id === packageId)
     : null;
+  // Sent here from the OAuth consent page (e.g. connecting ChatGPT); we only ever rebuild our own path from it.
+  const oauthId = searchParams.get("oauth");
   // Path to redirect after auth — no locale prefix, the callback/router adds it
-  const postAuthPath = pkg ? `/pricing?buy=${pkg.id}` : null;
+  const postAuthPath = oauthId
+    ? `/oauth/consent?authorization_id=${encodeURIComponent(oauthId)}`
+    : pkg
+      ? `/pricing?buy=${pkg.id}`
+      : null;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(
@@ -90,10 +96,7 @@ export function AuthForm({
           password,
         });
         if (error) throw error;
-        const destination = postAuthPath
-          ? localePath("/pricing", locale) + `?buy=${pkg!.id}`
-          : localePath("/dashboard", locale);
-        router.push(destination);
+        router.push(localePath(postAuthPath ?? "/dashboard", locale));
         router.refresh();
       }
     } catch (err) {

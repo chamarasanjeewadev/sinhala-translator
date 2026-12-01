@@ -1,5 +1,6 @@
 import { privateJson } from "@/lib/api-response";
-import { authenticateApiKey, isApiError } from "@/lib/api/keys";
+import { isApiError } from "@/lib/api/keys";
+import { authenticateMcp, resourceMetadataUrl } from "@/lib/api/oauth";
 import { fetchAudioUrl } from "@/lib/api/audio-input";
 import { getCredits, transcribeForApi } from "@/lib/api/transcribe-core";
 import { speakForApi } from "@/lib/api/tts-core";
@@ -18,10 +19,15 @@ export async function POST(request: Request) {
     return privateJson(rpcError(null, -32001, "Origin not allowed"), { status: 403 });
   }
 
-  const auth = await authenticateApiKey(request);
+  const siteOrigin = new URL(request.url).origin;
+  const auth = await authenticateMcp(request);
   if (isApiError(auth)) {
     const res = privateJson(rpcError(null, -32001, auth.message), { status: auth.status });
-    if (auth.status === 401) res.headers.set("WWW-Authenticate", "Bearer");
+    // resource_metadata starts OAuth discovery in clients like ChatGPT; API-key clients ignore it.
+    if (auth.status === 401) {
+      const err = auth.code === "invalid_token" ? 'error="invalid_token", ' : "";
+      res.headers.set("WWW-Authenticate", `Bearer ${err}resource_metadata="${resourceMetadataUrl(siteOrigin)}"`);
+    }
     return res;
   }
 
@@ -33,7 +39,7 @@ export async function POST(request: Request) {
   }
   if (Array.isArray(body)) return privateJson(rpcError(null, -32600, "Batch requests are not supported"));
 
-  // Only tool calls count against the per-key limit; handshake and listing messages stay free.
+  // Only tool calls count against the per-key (or, for OAuth, per-user) limit; handshake and listing messages stay free.
   if ((body as { method?: unknown } | null)?.method === "tools/call" && !(await checkRateLimit(`api:${auth.keyId}`))) {
     const id = (body as { id?: unknown }).id;
     // A notification (no id) gets no JSON-RPC reply, only the status.
@@ -47,7 +53,7 @@ export async function POST(request: Request) {
     fetchAudio: fetchAudioUrl,
     getCredits,
     speak: speakForApi,
-    origin: new URL(request.url).origin,
+    origin: siteOrigin,
   });
   return reply ? privateJson(reply) : new Response(null, { status: 202 });
 }
