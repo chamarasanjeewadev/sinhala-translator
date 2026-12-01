@@ -141,6 +141,8 @@ export async function speakForApi(
   }
 
   // Usage log doubles as the free-allowance ledger (shared with the website). Must never fail the request.
+  // shortcut: read-then-insert (same as the website), so parallel first calls can each use the free
+  // allowance; bounded by the per-key rate limit. Reserve free chars in an RPC if abuse shows up.
   try {
     const { error } = await db.from("tts_generations").insert({
       user_id: auth.userId,
