@@ -9,7 +9,7 @@ describe("middleware matcher", () => {
     expect(re.test(p)).toBe(false);
   });
 
-  it.each(["/dashboard", "/api/transcribe/full", "/oauth/consent"])("still matches %s", (p) => {
+  it.each(["/dashboard", "/api/transcribe/full", "/oauth/consent", "/.well-known/other"])("still matches %s", (p) => {
     expect(re.test(p)).toBe(true);
   });
 });

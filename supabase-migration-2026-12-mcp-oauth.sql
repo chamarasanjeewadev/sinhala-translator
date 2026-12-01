@@ -3,6 +3,7 @@
 -- role after verifying the token), never read or change a user's rows directly through PostgREST.
 -- A RESTRICTIVE policy on every RLS table in public refuses any request whose JWT carries client_id.
 -- Website and mobile sessions have no client_id, so they are unaffected. Idempotent.
+-- One-time loop: re-run it after adding a table to public.
 
 do $$
 declare t record;

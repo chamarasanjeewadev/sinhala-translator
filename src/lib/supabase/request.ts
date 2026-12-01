@@ -1,5 +1,6 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient as createCookieClient } from "./server";
+import { isOAuthAccessToken } from "./oauth-token";
 
 /**
  * Supabase client for API routes that serve both the web app and the mobile
@@ -16,7 +17,8 @@ import { createClient as createCookieClient } from "./server";
 export async function createClientFromRequest(request: Request) {
   const authHeader = request.headers.get("authorization");
 
-  if (authHeader?.toLowerCase().startsWith("bearer ")) {
+  // An OAuth-issued token (e.g. ChatGPT's) is only for /api/mcp: ignore it here, so the route sees no user.
+  if (authHeader?.toLowerCase().startsWith("bearer ") && !isOAuthAccessToken(authHeader.slice("bearer ".length))) {
     const supabase = createSupabaseClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,

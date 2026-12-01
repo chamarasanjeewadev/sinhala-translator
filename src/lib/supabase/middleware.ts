@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { PROTECTED_ROUTES, AUTH_ROUTES } from "../constants";
 import { defaultLocale, type Locale } from "../i18n/config";
 import { localePath } from "../i18n/utils";
+import { isOAuthAccessToken } from "./oauth-token";
 
 export async function updateSession(
   request: NextRequest,
@@ -34,12 +35,25 @@ export async function updateSession(
     }
   );
 
-  const {
+  let {
     data: { user },
   } = await supabase.auth.getUser();
 
   const currentLocale = locale ?? defaultLocale;
   const pathname = request.nextUrl.pathname;
+
+  // A session built from an OAuth-issued token (e.g. ChatGPT's) is only valid on /api/mcp, never on the website.
+  if (user) {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (session && isOAuthAccessToken(session.access_token)) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: { "Cache-Control": "private, no-store" } });
+      }
+      user = null;
+    }
+  }
 
   // Strip locale prefix for route matching
   let strippedPath = pathname;

@@ -23,6 +23,12 @@ export function protectedResourceMetadata(origin: string) {
   };
 }
 
+/** Apps whose return host we recognise; anything else gets an "unrecognised app" warning on the consent page. */
+export const KNOWN_APP_HOSTS = new Set(["chatgpt.com", "claude.ai"]);
+
+/** Supabase authorization ids go straight into a request path, so only plain id characters are allowed. */
+export const isAuthorizationId = (id: string) => /^[A-Za-z0-9_-]{8,128}$/.test(id);
+
 /** Host the consent page will send the user back to, or null if we refuse that redirect URI. */
 export function redirectHost(uri: string): string | null {
   try {

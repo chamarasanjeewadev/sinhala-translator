@@ -3,6 +3,18 @@ import createMDX from "@next/mdx";
 
 const nextConfig: NextConfig = {
 	pageExtensions: ["js", "jsx", "md", "mdx", "ts", "tsx"],
+	// The OAuth consent page must never be framed (clickjacking on Approve).
+	async headers() {
+		return [
+			{
+				source: "/oauth/consent",
+				headers: [
+					{ key: "X-Frame-Options", value: "DENY" },
+					{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+				],
+			},
+		];
+	},
 };
 
 const withMDX = createMDX({});
