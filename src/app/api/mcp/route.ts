@@ -2,6 +2,7 @@ import { privateJson } from "@/lib/api-response";
 import { authenticateApiKey, isApiError } from "@/lib/api/keys";
 import { fetchAudioUrl } from "@/lib/api/audio-input";
 import { getCredits, transcribeForApi } from "@/lib/api/transcribe-core";
+import { speakForApi } from "@/lib/api/tts-core";
 import { handleMcpMessage, rpcError } from "@/lib/api/mcp";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -40,7 +41,14 @@ export async function POST(request: Request) {
     return privateJson(rpcError(typeof id === "string" || typeof id === "number" ? id : null, -32000, "Too many requests. Please slow down and try again."), { status: 429 });
   }
 
-  const reply = await handleMcpMessage(body, { auth, transcribe: transcribeForApi, fetchAudio: fetchAudioUrl, getCredits });
+  const reply = await handleMcpMessage(body, {
+    auth,
+    transcribe: transcribeForApi,
+    fetchAudio: fetchAudioUrl,
+    getCredits,
+    speak: speakForApi,
+    origin: new URL(request.url).origin,
+  });
   return reply ? privateJson(reply) : new Response(null, { status: 202 });
 }
 

@@ -1,6 +1,8 @@
 import { isApiError, type ApiAuth } from "@/lib/api/keys";
 import type { fetchAudioUrl } from "@/lib/api/audio-input";
 import type { getCredits, transcribeForApi } from "@/lib/api/transcribe-core";
+import type { speakForApi } from "@/lib/api/tts-core";
+import { TTS_CHARS_PER_CREDIT, TTS_FREE_CHARS, TTS_MAX_CHARS, TTS_VOICES, TTS_VOICE_GENDER } from "@/lib/text-to-speech";
 
 // Hand-rolled MCP (JSON-RPC 2.0) over the Streamable HTTP transport, JSON responses only (no SSE, no sessions).
 
@@ -9,7 +11,12 @@ export type McpContext = {
   transcribe: typeof transcribeForApi;
   fetchAudio: typeof fetchAudioUrl;
   getCredits: typeof getCredits;
+  speak: typeof speakForApi;
+  /** Site origin for links in tool results, e.g. https://helavoice.lk */
+  origin: string;
 };
+
+const MALE_VOICES = TTS_VOICES.filter((v) => TTS_VOICE_GENDER[v] === "male").join(", ");
 
 type Id = string | number | null;
 
@@ -42,6 +49,41 @@ const TOOLS = [
         credits_remaining: { type: "number", description: "Credit balance after this transcription." },
       },
       required: ["id", "text", "duration_seconds", "credits_used", "credits_remaining"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "text_to_speech",
+    title: "Sinhala text to speech",
+    description:
+      "Turn Sinhala text into natural Sinhala speech. Returns audio_url, a link to a WAV file that can be downloaded " +
+      `for 24 hours. Max ${TTS_MAX_CHARS} characters per call. Each account gets ${TTS_FREE_CHARS} free characters, ` +
+      `then 1 credit per started ${TTS_CHARS_PER_CREDIT} characters.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: `Sinhala text to speak (max ${TTS_MAX_CHARS} characters).` },
+        voice: {
+          type: "string",
+          enum: [...TTS_VOICES],
+          description: `Voice name. Default Kore (female). Male voices: ${MALE_VOICES}.`,
+        },
+      },
+      required: ["text"],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: "object",
+      properties: {
+        audio_url: { type: "string", description: "Link to the WAV file (24 kHz mono). Expires after 24 hours." },
+        duration_seconds: { type: "number", description: "Length of the speech in seconds." },
+        characters: { type: "number", description: "Characters spoken." },
+        voice: { type: "string", description: "Voice used." },
+        credits_used: { type: "number", description: "Credits charged (0 while free characters last)." },
+        credits_remaining: { type: "number", description: "Credit balance after this request." },
+        expires_at: { type: "string", description: "When the audio link stops working (ISO 8601)." },
+      },
+      required: ["audio_url", "duration_seconds", "characters", "voice", "credits_used", "credits_remaining", "expires_at"],
       additionalProperties: false,
     },
   },
@@ -85,6 +127,18 @@ async function callTool(name: unknown, args: unknown, ctx: McpContext): Promise<
     return { content: [{ type: "text", text: result.text }], structuredContent: result };
   }
 
+  if (name === "text_to_speech") {
+    const { text, voice } = a;
+    if (typeof text !== "string" || !text.trim()) return toolError("text is required and must be a non-empty string.");
+    if (voice !== undefined && typeof voice !== "string") return toolError("voice must be a string.");
+    const result = await ctx.speak({ auth: ctx.auth, text, voice, origin: ctx.origin });
+    if (isApiError(result)) return toolError(result.message);
+    const summary =
+      `Audio ready (${result.duration_seconds} s, voice ${result.voice}): ${result.audio_url}\n` +
+      `${result.credits_used} credits used, ${result.credits_remaining} left. The link works for 24 hours.`;
+    return { content: [{ type: "text", text: summary }], structuredContent: result };
+  }
+
   if (name === "get_credit_balance") {
     const credits = await ctx.getCredits(ctx.auth.userId);
     if (isApiError(credits)) return toolError(credits.message);
@@ -110,8 +164,10 @@ export async function handleMcpMessage(msg: unknown, ctx: McpContext): Promise<o
         protocolVersion:
           typeof requested === "string" && SUPPORTED_VERSIONS.includes(requested) ? requested : SUPPORTED_VERSIONS[0],
         capabilities: { tools: {} },
-        serverInfo: { name: "helavoice", version: "1.0.0" },
-        instructions: "Sinhala speech-to-text. 1 credit per started minute.",
+        serverInfo: { name: "helavoice", version: "1.1.0" },
+        instructions:
+          "Sinhala speech-to-text (1 credit per started minute) and Sinhala text-to-speech " +
+          `(${TTS_FREE_CHARS} free characters, then 1 credit per started ${TTS_CHARS_PER_CREDIT} characters).`,
       });
     }
     case "ping":
