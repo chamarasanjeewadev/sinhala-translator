@@ -148,6 +148,11 @@ describe("authenticateMcp", () => {
 describe("redirectHost", () => {
   it.each([
     ["https://chatgpt.com/connector/oauth/abc", "chatgpt.com"],
+    ["https://claude.ai/api/mcp/auth_callback", "claude.ai"],
+    ["https://evil.example/cb", null],
+    ["https://chatgpt.com.evil.io/cb", null],
+    ["https://evil.example/@chatgpt.com", null],
+    ["https://chatgpt.com@evil.example/cb", null],
     ["http://localhost:6274/oauth/callback", "localhost:6274"],
     ["http://127.0.0.1:33418/", "127.0.0.1:33418"],
     ["http://[::1]:8080/cb", "[::1]:8080"],

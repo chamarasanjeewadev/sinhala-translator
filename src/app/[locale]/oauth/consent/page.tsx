@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { locales, type Locale } from "@/lib/i18n/config";
 import { localePath } from "@/lib/i18n/utils";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isAuthorizationId, KNOWN_APP_HOSTS, redirectHost } from "@/lib/api/oauth";
+import { isAuthorizationId, redirectHost } from "@/lib/api/oauth";
+import { getWebUser } from "@/lib/supabase/web-user";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -33,9 +34,7 @@ async function decide(formData: FormData) {
   if (!isAuthorizationId(id)) redirect("/oauth/consent");
   const approve = formData.get("decision") === "approve";
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getWebUser(supabase);
   if (!user || (await isBackOffice(user.id))) redirect(consentPath(id));
   // The form fields are user input: re-read the request and re-check where the code would go.
   const { data: details } = await supabase.auth.oauth.getAuthorizationDetails(id);
@@ -69,9 +68,7 @@ export default async function OAuthConsentPage({ params, searchParams }: Props) 
   if (!id || !isAuthorizationId(id)) return <Notice title="Nothing to approve">Start connecting from the app you want to link, such as ChatGPT.</Notice>;
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getWebUser(supabase);
   if (!user) redirect(`${localePath("/login", locale as Locale)}?oauth=${encodeURIComponent(id)}`);
 
   if (await isBackOffice(user.id)) {
@@ -109,15 +106,13 @@ export default async function OAuthConsentPage({ params, searchParams }: Props) 
               <li>transcribe Sinhala audio and turn Sinhala text into speech, using your HelaVoice credits</li>
               <li>see your credit balance and the email address of your account</li>
             </ul>
+            <p className="mt-2 text-sm text-muted-foreground">
+              This is like handing it your login, so only approve an app you trust.
+            </p>
           </div>
           <p className="rounded-lg border bg-muted/50 p-3 text-sm">
             You&apos;ll be sent back to <span className="font-semibold">{host}</span>. Only approve if you started
             connecting this app yourself.
-            {!KNOWN_APP_HOSTS.has(host) && (
-              <span className="mt-2 block font-semibold text-amber-700">
-                We don&apos;t recognise this app. Anyone can register an app name, so check the address above.
-              </span>
-            )}
           </p>
           <form action={decide} className="flex gap-3">
             <input type="hidden" name="authorization_id" value={data.authorization_id} />

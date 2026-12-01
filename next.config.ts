@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
 	async headers() {
 		return [
 			{
-				source: "/oauth/consent",
+				source: "/:locale(si)?/oauth/consent",
 				headers: [
 					{ key: "X-Frame-Options", value: "DENY" },
 					{ key: "Content-Security-Policy", value: "frame-ancestors 'none'" },

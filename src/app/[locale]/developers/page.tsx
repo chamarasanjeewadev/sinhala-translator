@@ -330,7 +330,7 @@ export default async function DevelopersPage({ params }: Props) {
             </li>
           </ol>
           <p className={P}>
-            ChatGPT asks before it runs a tool that uses credits. To disconnect, remove the plugin in ChatGPT; an access token that was already issued stops working within about an hour.
+            ChatGPT asks before it runs a tool that uses credits. To disconnect, remove the plugin in ChatGPT. To cut off access on our side as well, email us and we will revoke it.
           </p>
         </section>
 

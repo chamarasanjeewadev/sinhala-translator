@@ -23,17 +23,19 @@ export function protectedResourceMetadata(origin: string) {
   };
 }
 
-/** Apps whose return host we recognise; anything else gets an "unrecognised app" warning on the consent page. */
-export const KNOWN_APP_HOSTS = new Set(["chatgpt.com", "claude.ai"]);
-
 /** Supabase authorization ids go straight into a request path, so only plain id characters are allowed. */
 export const isAuthorizationId = (id: string) => /^[A-Za-z0-9_-]{8,128}$/.test(id);
+
+// Dynamic registration lets anyone register an app, and an OAuth token is a full Supabase login, so the consent
+// page only sends codes to ChatGPT, Claude, or a loopback address (local tools such as MCP Inspector, Codex).
+// shortcut: add a host here when we support another hosted app.
+const APP_HOSTS = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 
 /** Host the consent page will send the user back to, or null if we refuse that redirect URI. */
 export function redirectHost(uri: string): string | null {
   try {
     const u = new URL(uri);
-    if (u.protocol === "https:") return u.host;
+    if (u.protocol === "https:" && APP_HOSTS.has(u.host)) return u.host;
     if (u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)) return u.host;
   } catch {
     // not a URL
