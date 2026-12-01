@@ -32,6 +32,13 @@
 			"service": "sinhala-translator"
 		}
 	],
+	// Audio made by the MCP text_to_speech tool, stored with a 24 h TTL (src/lib/api/tts-core.ts).
+	"kv_namespaces": [
+		{
+			"binding": "API_AUDIO",
+			"id": "008c3d4631b846889b0d3c4fdbf7ce8d"
+		}
+	],
 	"observability": {
 		"enabled": true
 	},

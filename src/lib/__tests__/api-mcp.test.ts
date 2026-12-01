@@ -16,11 +16,23 @@ const { authenticateApiKey } = await import("@/lib/api/keys");
 const { checkRateLimit } = await import("@/lib/rate-limit");
 const route = await import("@/app/api/mcp/route");
 
+const speech = {
+  audio_url: "https://helavoice.lk/api/v1/audio/00000000-0000-4000-8000-000000000000.wav",
+  duration_seconds: 3.2,
+  characters: 20,
+  voice: "Kore",
+  credits_used: 0,
+  credits_remaining: 42,
+  expires_at: "2026-12-02T00:00:00.000Z",
+};
+
 const ctx = () => ({
   auth,
   transcribe: vi.fn().mockResolvedValue(transcript),
   fetchAudio: vi.fn().mockResolvedValue(audio),
   getCredits: vi.fn().mockResolvedValue(42),
+  speak: vi.fn().mockResolvedValue(speech),
+  origin: "https://helavoice.lk",
 });
 
 type Schema = { type: string; additionalProperties: boolean; required: string[] };
@@ -49,8 +61,11 @@ describe("handleMcpMessage", () => {
     expect(res.id).toBe(1);
     expect(res.result.protocolVersion).toBe("2025-03-26");
     expect(res.result.capabilities).toEqual({ tools: {} });
-    expect(res.result.serverInfo).toEqual({ name: "helavoice", version: "1.0.0" });
-    expect(res.result.instructions).toBe("Sinhala speech-to-text. 1 credit per started minute.");
+    expect(res.result.serverInfo).toEqual({ name: "helavoice", version: "1.1.0" });
+    expect(res.result.instructions).toBe(
+      "Sinhala speech-to-text (1 credit per started minute) and Sinhala text-to-speech " +
+        "(700 free characters, then 1 credit per started 700 characters)."
+    );
   });
 
   it("initialize falls back for an unknown version", async () => {
@@ -66,9 +81,10 @@ describe("handleMcpMessage", () => {
     expect(await handleMcpMessage(rpc("ping", undefined, "a"), ctx())).toEqual({ jsonrpc: "2.0", id: "a", result: {} });
   });
 
-  it("tools/list returns both tools with object schemas", async () => {
+  it("tools/list returns all tools with object schemas", async () => {
     const res = (await handleMcpMessage(rpc("tools/list"), ctx())) as Res;
-    expect(res.result.tools.map((t) => t.name)).toEqual(["transcribe_audio", "get_credit_balance"]);
+    expect(res.result.tools.map((t) => t.name)).toEqual(["transcribe_audio", "text_to_speech", "get_credit_balance"]);
+    expect(res.result.tools[1].inputSchema.required).toEqual(["text"]);
     for (const t of res.result.tools) {
       for (const s of [t.inputSchema, t.outputSchema]) {
         expect(s.type).toBe("object");
@@ -121,6 +137,35 @@ describe("handleMcpMessage", () => {
       const res = (await handleMcpMessage(rpc("tools/call", { name: "transcribe_audio", arguments: args }), c)) as Res;
       expect(res.result.isError).toBe(true);
       expect(c.fetchAudio).not.toHaveBeenCalled();
+    }
+  );
+
+  it("text_to_speech returns the audio link as text and structured content", async () => {
+    const c = ctx();
+    const res = (await handleMcpMessage(
+      rpc("tools/call", { name: "text_to_speech", arguments: { text: "ආයුබෝවන්", voice: "Puck" } }),
+      c
+    )) as Res;
+    expect(res.result.isError).toBeUndefined();
+    expect(res.result.structuredContent).toEqual(speech);
+    expect(res.result.content[0].text).toContain(speech.audio_url);
+    expect(c.speak).toHaveBeenCalledWith({ auth, text: "ආයුබෝවන්", voice: "Puck", origin: "https://helavoice.lk" });
+  });
+
+  it("text_to_speech ApiError becomes an isError tool result", async () => {
+    const c = ctx();
+    c.speak.mockResolvedValue({ status: 413, code: "text_too_long", message: "Text is too long" });
+    const res = (await handleMcpMessage(rpc("tools/call", { name: "text_to_speech", arguments: { text: "x" } }), c)) as Res;
+    expect(res.result).toEqual({ content: [{ type: "text", text: "Text is too long" }], isError: true });
+  });
+
+  it.each([undefined, {}, { text: 5 }, { text: "   " }, { text: "ok", voice: 3 }])(
+    "invalid text_to_speech args %j → isError",
+    async (args) => {
+      const c = ctx();
+      const res = (await handleMcpMessage(rpc("tools/call", { name: "text_to_speech", arguments: args }), c)) as Res;
+      expect(res.result.isError).toBe(true);
+      expect(c.speak).not.toHaveBeenCalled();
     }
   );
 

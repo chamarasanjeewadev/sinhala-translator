@@ -283,13 +283,19 @@ export default async function DevelopersPage({ params }: Props) {
           <p className={P}>
             Connect an AI assistant that supports the Model Context Protocol to{" "}
             {c("https://helavoice.lk/api/mcp")} (Streamable HTTP). Authenticate with the same{" "}
-            {c("Authorization: Bearer")} header as the REST API. It offers two tools:
+            {c("Authorization: Bearer")} header as the REST API. It offers three tools:
           </p>
           <ul className="mb-6 list-disc space-y-2 pl-6 font-sans text-base leading-relaxed text-muted-ink">
             <li>
               {c("transcribe_audio")}: arguments {c("audio_url")} (required, a public https link),{" "}
               {c("conversation")} and {c("timestamps")} (optional booleans). Same formats, limits and billing as the
               REST API.
+            </li>
+            <li>
+              {c("text_to_speech")}: arguments {c("text")} (required, Sinhala text, up to 1,400 characters) and{" "}
+              {c("voice")} (optional, for example {c("Kore")} or {c("Puck")}). Returns {c("audio_url")}, a WAV link
+              that works for 24 hours. Same price as the website: 700 free characters per account, then 1 credit per
+              started 700 characters.
             </li>
             <li>{c("get_credit_balance")}: no arguments; returns your remaining credits.</li>
           </ul>
