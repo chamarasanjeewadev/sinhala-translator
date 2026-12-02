@@ -486,20 +486,29 @@ export function DashboardContent({
             ]
           : undefined;
 
-        const res = await fetch("/api/transcribe/chunk", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            audio: base64,
-            chunkIndex: i,
-            totalChunks: chunks.length,
-            chunkDurationSec: chunks[i].durationSec,
-            conversation: conversationMode,
-            timestamps: withTimestamps,
-            previousTail,
-            knownSpeakers,
-          }),
-        });
+        let res: Response;
+        try {
+          res = await fetch("/api/transcribe/chunk", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audio: base64,
+              chunkIndex: i,
+              totalChunks: chunks.length,
+              chunkDurationSec: chunks[i].durationSec,
+              conversation: conversationMode,
+              timestamps: withTimestamps,
+              previousTail,
+              knownSpeakers,
+            }),
+          });
+        } catch {
+          // Network drop mid-run: earlier chunks are already billed, so save
+          // them as a partial transcript instead of throwing them away.
+          toast.error(d.transcriptionFailed);
+          if (fullText) isPartial = true;
+          break;
+        }
 
         if (res.status === 402) {
           isPartial = true;
@@ -509,7 +518,8 @@ export function DashboardContent({
         }
 
         if (!res.ok) {
-          const data: { error?: string; code?: string } = await res.json();
+          // A gateway timeout returns HTML, not JSON — don't let that throw away the partial.
+          const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           if (fullText) {
             isPartial = true;

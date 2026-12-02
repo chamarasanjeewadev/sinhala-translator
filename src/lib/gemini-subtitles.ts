@@ -100,10 +100,7 @@ export async function generateSubtitlesWithGemini(
     const model = genAI.getGenerativeModel({
       model: modelName,
       generationConfig: {
-        // temperature 0 (argmax) reduces speculative continuation on short clips.
-        temperature: 0,
-        topP: 0.8,
-        topK: 40,
+        // Model default temperature: Gemini 3 loops below 1.0 (Google guidance).
         responseMimeType: "application/json",
         responseSchema: SEGMENT_SCHEMA,
       },

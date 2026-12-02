@@ -116,8 +116,9 @@ export async function transcribeWithGemini(
     { inlineData: { mimeType, data: audioBase64 } },
     buildPrompt(opts),
   ];
-  // temperature 0 (argmax) sharply reduces speculative continuation on short clips.
-  const baseGenConfig = { temperature: 0, topP: 0.8, topK: 40 };
+  // Model defaults (temperature 1.0): Gemini 3 falls into repetition loops below
+  // 1.0 (Google's guidance) — seen live as minutes of one repeated Q/A line.
+  const baseGenConfig = {};
 
   // One attempt, raced against a timeout. `thinkingConfig` isn't in the legacy
   // SDK's GenerationConfig type but IS forwarded verbatim to the v1beta API
