@@ -505,8 +505,11 @@ export function DashboardContent({
         } catch {
           // Network drop mid-run: earlier chunks are already billed, so save
           // them as a partial transcript instead of throwing them away.
-          toast.error(d.transcriptionFailed);
-          if (fullText) isPartial = true;
+          // With no text yet, the "nothing transcribed" branch below shows the toast.
+          if (fullText) {
+            toast.error(d.transcriptionFailed);
+            isPartial = true;
+          }
           break;
         }
 
@@ -527,7 +530,15 @@ export function DashboardContent({
           break;
         }
 
-        const data: ChunkTranscribeResponse = await res.json();
+        const data = (await res.json().catch(() => null)) as ChunkTranscribeResponse | null;
+        if (!data) {
+          // Truncated body (connection cut mid-response): keep what's already billed.
+          if (fullText) {
+            toast.error(d.transcriptionFailed);
+            isPartial = true;
+          }
+          break;
+        }
         const separator = conversationMode || withTimestamps ? "\n" : " ";
         fullText += (fullText && data.text ? separator : "") + data.text;
         usedCredits++;
