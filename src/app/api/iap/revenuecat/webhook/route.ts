@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { IAP_PRODUCTS } from "@/lib/constants";
+import { notifyOwner, userEmail } from "@/lib/telegram";
 
 // RevenueCat webhook: credits Apple In-App Purchases (consumable credit
 // packs) bought in the mobile app. RevenueCat verifies the purchase with
@@ -107,24 +108,36 @@ export async function POST(request: Request) {
       ? Math.round(event.price * 100)
       : product.priceUsdCents;
 
-  const { error: purchaseError } = await supabase.from("purchases").upsert(
-    {
-      user_id: userId,
-      package_id: event.product_id,
-      package_name: product.name,
-      credits: product.credits,
-      amount_cents: amountCents,
-      currency: "usd",
-      provider: "apple_iap",
-      provider_transaction_id: `rc_${event.id}`,
-    },
-    { onConflict: "provider_transaction_id", ignoreDuplicates: true }
-  );
+  const { data: inserted, error: purchaseError } = await supabase
+    .from("purchases")
+    .upsert(
+      {
+        user_id: userId,
+        package_id: event.product_id,
+        package_name: product.name,
+        credits: product.credits,
+        amount_cents: amountCents,
+        currency: "usd",
+        provider: "apple_iap",
+        provider_transaction_id: `rc_${event.id}`,
+      },
+      { onConflict: "provider_transaction_id", ignoreDuplicates: true }
+    )
+    .select("id");
   if (purchaseError) {
     console.error("Failed to record IAP purchase:", purchaseError);
     return NextResponse.json(
       { error: "Failed to record purchase" },
       { status: 500 }
+    );
+  }
+  // Only on first insert, so RevenueCat retries don't re-alert.
+  if (inserted?.length) {
+    const sandbox = (event as { environment?: string }).environment === "SANDBOX";
+    await notifyOwner(
+      `💰 HelaVoice payment (Apple IAP${sandbox ? ", SANDBOX" : ""})\n` +
+        `${(amountCents / 100).toFixed(2)} USD · ${product.credits} credits (${product.name})\n` +
+        `User: ${await userEmail(supabase, userId)}`
     );
   }
 

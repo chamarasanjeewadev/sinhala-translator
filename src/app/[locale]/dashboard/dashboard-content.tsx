@@ -31,6 +31,7 @@ import {
   Wallet,
   ListMusic,
   LayoutGrid,
+  LifeBuoy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ToolsMenu } from "@/components/navbar";
@@ -233,6 +234,8 @@ export function DashboardContent({
   const [feedbackComment, setFeedbackComment] = useState("");
   const [wouldRecommend, setWouldRecommend] = useState<boolean | null>(null);
   const [recommendationReason, setRecommendationReason] = useState("");
+  const [hasIssue, setHasIssue] = useState(false);
+  const [issueText, setIssueText] = useState("");
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
 
   // ── Transcription workspace state ──
@@ -341,12 +344,19 @@ export function DashboardContent({
     setFeedbackComment("");
     setWouldRecommend(null);
     setRecommendationReason("");
+    setHasIssue(false);
+    setIssueText("");
     setIsSubmittingFeedback(false);
   }, []);
 
   const handleSubmitFeedback = useCallback(async () => {
     if (!feedbackTranscriptionId || feedbackRating < 1 || wouldRecommend === null) {
       toast.error(d.feedbackValidation);
+      return;
+    }
+
+    if (hasIssue && issueText.trim() === "") {
+      toast.error(d.feedbackIssueRequired);
       return;
     }
 
@@ -366,6 +376,7 @@ export function DashboardContent({
           feedback: feedbackComment.trim(),
           wouldRecommend,
           notRecommendReason: wouldRecommend ? null : recommendationReason.trim(),
+          issue: hasIssue ? issueText.trim() : null,
         }),
       });
 
@@ -375,7 +386,7 @@ export function DashboardContent({
         return;
       }
 
-      toast.success(d.feedbackThanks);
+      toast.success(hasIssue ? d.feedbackIssueThanks : d.feedbackThanks);
       resetFeedbackState();
     } catch {
       toast.error(d.feedbackSubmitFailed);
@@ -383,11 +394,15 @@ export function DashboardContent({
       setIsSubmittingFeedback(false);
     }
   }, [
+    d.feedbackIssueRequired,
+    d.feedbackIssueThanks,
     d.feedbackSubmitFailed,
     d.feedbackThanks,
     d.feedbackValidation,
     d.feedbackWhyRequired,
     feedbackComment,
+    hasIssue,
+    issueText,
     feedbackRating,
     feedbackTranscriptionId,
     recommendationReason,
@@ -1772,6 +1787,39 @@ export function DashboardContent({
 
             <div className="px-6 py-5 space-y-5">
               <p className="text-sm text-muted-ink">{d.feedbackPrompt}</p>
+
+              <div className="rounded-2xl bg-paper px-4 py-3.5 space-y-3">
+                <div className="flex gap-3">
+                  <LifeBuoy className="w-4 h-4 mt-0.5 shrink-0 text-muted-ink" aria-hidden />
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-ink">{d.feedbackIssueTitle}</p>
+                    <p className="text-sm text-muted-ink leading-relaxed">{d.feedbackIssueBody}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHasIssue((v) => !v)}
+                  aria-expanded={hasIssue}
+                  className={`px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
+                    hasIssue
+                      ? "bg-[#ffdad6] text-[#ba1a1a]"
+                      : "bg-lilac text-muted-ink hover:bg-paper-3"
+                  }`}
+                >
+                  {d.feedbackIssueToggle}
+                </button>
+                {hasIssue && (
+                  <textarea
+                    value={issueText}
+                    onChange={(e) => setIssueText(e.target.value)}
+                    aria-label={d.feedbackIssueToggle}
+                    className="w-full min-h-[100px] resize-y rounded-2xl bg-sheet focus:bg-paper-2 border-0 outline-none px-4 py-3 text-ink text-sm leading-relaxed transition-colors"
+                    placeholder={d.feedbackIssuePlaceholder}
+                    maxLength={2000}
+                    autoFocus
+                  />
+                )}
+              </div>
 
               <div>
                 <p className="text-sm font-semibold text-ink mb-2">{d.feedbackRatingLabel}</p>
