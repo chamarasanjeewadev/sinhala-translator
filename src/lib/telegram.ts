@@ -24,6 +24,10 @@ export async function userEmail(
   db: { from: (t: string) => any }, // eslint-disable-line @typescript-eslint/no-explicit-any
   userId: string
 ): Promise<string> {
-  const { data } = await db.from("profiles").select("email").eq("id", userId).maybeSingle();
-  return data?.email ?? userId;
+  try {
+    const { data } = await db.from("profiles").select("email").eq("id", userId).maybeSingle();
+    return data?.email ?? userId;
+  } catch {
+    return userId; // an alert lookup must never fail a webhook
+  }
 }

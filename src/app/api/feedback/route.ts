@@ -81,7 +81,8 @@ export async function POST(request: Request) {
         would_recommend: wouldRecommend,
         not_recommend_reason:
           wouldRecommend ? null : (notRecommendReason?.trim() || null),
-        issue_text: issueText,
+        // Only set when reported, so a later re-submit doesn't erase an issue.
+        ...(issueText ? { issue_text: issueText } : {}),
       },
       { onConflict: "user_id,transcription_id" }
     );
