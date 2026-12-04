@@ -4,6 +4,8 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { Mic, Pause, Play, Square } from "lucide-react";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { cn } from "@/lib/utils";
+import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 
 interface AudioRecorderProps {
   onRecordingComplete: (blob: Blob, durationSeconds: number) => void;
@@ -141,7 +143,8 @@ export function AudioRecorder({
       setState("recording");
       startTimer();
       runVisualizer();
-    } catch {
+    } catch (err) {
+      trackEvent("mic_error", { feature: "transcription", message: errorText(err) });
       teardown();
       setState("idle");
       alert(d.micError);

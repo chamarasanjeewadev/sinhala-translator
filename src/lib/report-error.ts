@@ -1,4 +1,7 @@
 import * as Sentry from "@sentry/cloudflare";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { cleanDetail, errorText, featureOf } from "@/lib/problem-events";
 
 /** Machine codes the client maps to a localized, user-facing message. */
 export type ClientErrorCode = "SERVICE_BUSY" | "GENERATION_FAILED";
@@ -33,6 +36,54 @@ export function reportError(error: unknown, context: ReportContext): void {
     // Sentry not initialised — ignore, still logged below.
   }
   console.error(`[${route}]`, error);
+  // Sentry has no DSN in production, so problem_events is where server failures can be queried.
+  const { userId, ...rest } = extra;
+  const write = recordProblem({
+    source: "server",
+    event: "server_error",
+    feature: featureOf(route),
+    userId: typeof userId === "string" ? userId : null,
+    detail: { route, message: errorText(error), ...rest },
+  });
+  try {
+    getCloudflareContext().ctx.waitUntil(write);
+  } catch {
+    // Not on Workers (tests, local node): the write just runs unawaited.
+  }
+}
+
+export interface ProblemEvent {
+  source: "client" | "server";
+  event: string;
+  feature: string;
+  userId?: string | null;
+  client?: string | null;
+  path?: string | null;
+  detail?: unknown;
+}
+
+/**
+ * Store a problem a user hit in problem_events (service role; RLS keeps it
+ * private). Never throws, and is inert without Supabase admin credentials.
+ */
+export async function recordProblem(e: ProblemEvent): Promise<void> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return;
+  try {
+    const { error } = await createAdminClient()
+      .from("problem_events")
+      .insert({
+        source: e.source,
+        event: e.event.slice(0, 40),
+        feature: e.feature.slice(0, 40),
+        user_id: e.userId ?? null,
+        client: e.client ?? null,
+        path: e.path?.slice(0, 100) ?? null,
+        detail: cleanDetail(e.detail),
+      });
+    if (error) console.error("problem_events insert failed:", error.message);
+  } catch (err) {
+    console.error("problem_events insert failed:", err);
+  }
 }
 
 // Provider signatures that mean "temporary — try again later", not a user

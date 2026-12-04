@@ -13,11 +13,34 @@ function stripWrappingQuotes(line: string): string {
   return line;
 }
 
+// Chatty model preamble like "Sure, here's the transcript of the audio:" — never speech.
+const PREAMBLE = /^(?:sure|ok(?:ay)?|certainly|here(?:'s| is| are))\b.*\b(?:transcri\w*|audio)\b.*:\s*$/i;
+const MAX_REPEATS = 3;
+
+// Drops the preamble line and cuts runaway repetition loops (the model emitting
+// the same line, or the same 2-line exchange, over and over). Lines are compared
+// without their [mm:ss] marker since the model keeps advancing it in a loop.
+function cleanLines(lines: string[]): string[] {
+  const out = lines[0] && PREAMBLE.test(lines[0]) ? lines.slice(1) : lines;
+  const keys = out.map((l) => l.replace(/^\[[\d:]+\]\s*/, ""));
+  return out.filter((_, i) =>
+    ![1, 2].some((p) => {
+      if (i < p * (MAX_REPEATS + 1) - 1) return false;
+      for (let j = 0; j < p * MAX_REPEATS; j++) {
+        if (keys[i - j] !== keys[i - j - p]) return false;
+      }
+      return true;
+    })
+  );
+}
+
 export function normalizeTranscriptionText(text: string): string {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
+  return cleanLines(
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+  )
     .map((line) => line.replace(TIMESTAMP_RANGE_PREFIX, ""))
     .map((line) => line.replace(TIMESTAMP_SINGLE_PREFIX, ""))
     .map((line) => stripWrappingQuotes(line))
@@ -30,11 +53,13 @@ export function normalizeTranscriptionText(text: string): string {
 // Used when conversation mode or timestamps are enabled: cleans up lines but
 // preserves the line structure, [mm:ss] markers and "Speaker N:" labels.
 export function normalizeStructuredTranscription(text: string): string {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .map((line) => stripWrappingQuotes(line))
-    .filter(Boolean)
+  return cleanLines(
+    text
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .map((line) => stripWrappingQuotes(line))
+      .filter(Boolean)
+  )
     .join("\n")
     .trim();
 }

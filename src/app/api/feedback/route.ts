@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { privateJson } from "@/lib/api-response";
+import { notifyOwner } from "@/lib/telegram";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -18,6 +19,8 @@ export async function POST(request: Request) {
     feedback?: string;
     wouldRecommend?: boolean;
     notRecommendReason?: string | null;
+    /** Optional problem report ("something went wrong") we follow up on. */
+    issue?: string | null;
   };
 
   try {
@@ -32,7 +35,13 @@ export async function POST(request: Request) {
     feedback = "",
     wouldRecommend,
     notRecommendReason = null,
+    issue = null,
   } = body;
+
+  if (issue != null && typeof issue !== "string") {
+    return privateJson({ error: "Invalid issue" }, { status: 400 });
+  }
+  const issueText = issue?.trim().slice(0, 2000) || null;
 
   if (!transcriptionId || typeof transcriptionId !== "string") {
     return privateJson({ error: "Missing transcriptionId" }, { status: 400 });
@@ -72,6 +81,8 @@ export async function POST(request: Request) {
         would_recommend: wouldRecommend,
         not_recommend_reason:
           wouldRecommend ? null : (notRecommendReason?.trim() || null),
+        // Only set when reported, so a later re-submit doesn't erase an issue.
+        ...(issueText ? { issue_text: issueText } : {}),
       },
       { onConflict: "user_id,transcription_id" }
     );
@@ -80,6 +91,20 @@ export async function POST(request: Request) {
     console.error("Failed to save feedback:", insertError);
     return privateJson({ error: "Failed to save feedback" }, { status: 500 });
   }
+
+  await notifyOwner(
+    [
+      issueText ? "⚠️ HelaVoice ISSUE reported — please follow up" : "⭐ HelaVoice review",
+      `${"★".repeat(rating)}${"☆".repeat(5 - rating)} · ${wouldRecommend ? "would recommend" : "would NOT recommend"}`,
+      `User: ${user.email ?? user.id}`,
+      issueText && `Issue: ${issueText}`,
+      !wouldRecommend && notRecommendReason?.trim() && `Why not: ${notRecommendReason.trim()}`,
+      feedback.trim() && `Comment: ${feedback.trim()}`,
+      `Transcription: ${transcriptionId}`,
+    ]
+      .filter(Boolean)
+      .join("\n")
+  );
 
   return privateJson({ success: true });
 }

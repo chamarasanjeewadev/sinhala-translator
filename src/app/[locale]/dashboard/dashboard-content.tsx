@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { PromoCodeForm } from "@/components/promo-code-form";
 import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import {
@@ -31,6 +32,7 @@ import {
   Wallet,
   ListMusic,
   LayoutGrid,
+  LifeBuoy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ToolsMenu } from "@/components/navbar";
@@ -233,6 +235,8 @@ export function DashboardContent({
   const [feedbackComment, setFeedbackComment] = useState("");
   const [wouldRecommend, setWouldRecommend] = useState<boolean | null>(null);
   const [recommendationReason, setRecommendationReason] = useState("");
+  const [hasIssue, setHasIssue] = useState(false);
+  const [issueText, setIssueText] = useState("");
   const [isSubmittingFeedback, setIsSubmittingFeedback] = useState(false);
 
   // ── Transcription workspace state ──
@@ -341,12 +345,19 @@ export function DashboardContent({
     setFeedbackComment("");
     setWouldRecommend(null);
     setRecommendationReason("");
+    setHasIssue(false);
+    setIssueText("");
     setIsSubmittingFeedback(false);
   }, []);
 
   const handleSubmitFeedback = useCallback(async () => {
     if (!feedbackTranscriptionId || feedbackRating < 1 || wouldRecommend === null) {
       toast.error(d.feedbackValidation);
+      return;
+    }
+
+    if (hasIssue && issueText.trim() === "") {
+      toast.error(d.feedbackIssueRequired);
       return;
     }
 
@@ -366,6 +377,7 @@ export function DashboardContent({
           feedback: feedbackComment.trim(),
           wouldRecommend,
           notRecommendReason: wouldRecommend ? null : recommendationReason.trim(),
+          issue: hasIssue ? issueText.trim() : null,
         }),
       });
 
@@ -375,7 +387,7 @@ export function DashboardContent({
         return;
       }
 
-      toast.success(d.feedbackThanks);
+      toast.success(hasIssue ? d.feedbackIssueThanks : d.feedbackThanks);
       resetFeedbackState();
     } catch {
       toast.error(d.feedbackSubmitFailed);
@@ -383,11 +395,15 @@ export function DashboardContent({
       setIsSubmittingFeedback(false);
     }
   }, [
+    d.feedbackIssueRequired,
+    d.feedbackIssueThanks,
     d.feedbackSubmitFailed,
     d.feedbackThanks,
     d.feedbackValidation,
     d.feedbackWhyRequired,
     feedbackComment,
+    hasIssue,
+    issueText,
     feedbackRating,
     feedbackTranscriptionId,
     recommendationReason,
@@ -410,7 +426,8 @@ export function DashboardContent({
         });
 
         if (!res.ok) {
-          const data: { error?: string; code?: string } = await res.json();
+          const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+          trackEvent("transcription_failed", { stage: "analyze", status: res.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           setTranscribeState("idle");
           return;
@@ -427,7 +444,8 @@ export function DashboardContent({
         }
         setAnalyzeResult(result);
         setTranscribeState("ready");
-      } catch {
+      } catch (err) {
+        trackEvent("transcription_failed", { stage: "decode", message: errorText(err), type: source.type });
         toast.error(d.transcriptionFailed);
         setTranscribeState("idle");
       }
@@ -463,6 +481,7 @@ export function DashboardContent({
       let usedCredits = 0;
       let lastCreditsRemaining = analyzeResult.currentCredits;
       let isPartial = false;
+      let failure: Record<string, string | number | undefined> | null = null;
 
       for (let i = 0; i < chunks.length; i++) {
         if (cancelledRef.current) return;
@@ -486,20 +505,33 @@ export function DashboardContent({
             ]
           : undefined;
 
-        const res = await fetch("/api/transcribe/chunk", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            audio: base64,
-            chunkIndex: i,
-            totalChunks: chunks.length,
-            chunkDurationSec: chunks[i].durationSec,
-            conversation: conversationMode,
-            timestamps: withTimestamps,
-            previousTail,
-            knownSpeakers,
-          }),
-        });
+        let res: Response;
+        try {
+          res = await fetch("/api/transcribe/chunk", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              audio: base64,
+              chunkIndex: i,
+              totalChunks: chunks.length,
+              chunkDurationSec: chunks[i].durationSec,
+              conversation: conversationMode,
+              timestamps: withTimestamps,
+              previousTail,
+              knownSpeakers,
+            }),
+          });
+        } catch {
+          // Network drop mid-run: earlier chunks are already billed, so save
+          // them as a partial transcript instead of throwing them away.
+          // With no text yet, the "nothing transcribed" branch below shows the toast.
+          failure = { stage: "chunk_network", chunk: i };
+          if (fullText) {
+            toast.error(d.transcriptionFailed);
+            isPartial = true;
+          }
+          break;
+        }
 
         if (res.status === 402) {
           isPartial = true;
@@ -509,7 +541,9 @@ export function DashboardContent({
         }
 
         if (!res.ok) {
-          const data: { error?: string; code?: string } = await res.json();
+          // A gateway timeout returns HTML, not JSON — don't let that throw away the partial.
+          const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+          failure = { stage: "chunk", chunk: i, status: res.status, code: data.code };
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           if (fullText) {
             isPartial = true;
@@ -517,7 +551,16 @@ export function DashboardContent({
           break;
         }
 
-        const data: ChunkTranscribeResponse = await res.json();
+        const data = (await res.json().catch(() => null)) as ChunkTranscribeResponse | null;
+        if (!data) {
+          // Truncated body (connection cut mid-response): keep what's already billed.
+          failure = { stage: "chunk_truncated", chunk: i };
+          if (fullText) {
+            toast.error(d.transcriptionFailed);
+            isPartial = true;
+          }
+          break;
+        }
         const separator = conversationMode || withTimestamps ? "\n" : " ";
         fullText += (fullText && data.text ? separator : "") + data.text;
         usedCredits++;
@@ -527,6 +570,7 @@ export function DashboardContent({
       }
 
       if (cancelledRef.current) return;
+      if (failure) trackEvent("transcription_failed", { ...failure, chunks: chunks.length, saved_partial: !!fullText });
 
       if (fullText) {
         const saveRes = await fetch("/api/transcribe/save", {
@@ -543,7 +587,8 @@ export function DashboardContent({
         });
 
         if (!saveRes.ok) {
-          const data: { error?: string; code?: string } = await saveRes.json();
+          const data = (await saveRes.json().catch(() => ({}))) as { error?: string; code?: string };
+          trackEvent("transcription_failed", { stage: "save", status: saveRes.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           setTranscribeState("idle");
           return;
@@ -563,10 +608,13 @@ export function DashboardContent({
           saveData.transcriptionId
         );
       } else {
+        // isPartial with no text = out of credits at chunk 1, already logged as credits_blocked.
+        if (!failure && !isPartial) trackEvent("transcription_failed", { stage: "empty", chunks: chunks.length });
         toast.error(d.transcriptionFailed);
         setTranscribeState("idle");
       }
-    } catch {
+    } catch (err) {
+      trackEvent("transcription_failed", { stage: "process", message: errorText(err) });
       toast.error(d.transcriptionFailed);
       setTranscribeState("idle");
     }
@@ -1751,6 +1799,39 @@ export function DashboardContent({
 
             <div className="px-6 py-5 space-y-5">
               <p className="text-sm text-muted-ink">{d.feedbackPrompt}</p>
+
+              <div className="rounded-2xl bg-paper px-4 py-3.5 space-y-3">
+                <div className="flex gap-3">
+                  <LifeBuoy className="w-4 h-4 mt-0.5 shrink-0 text-muted-ink" aria-hidden />
+                  <div className="space-y-1">
+                    <p className="text-sm font-semibold text-ink">{d.feedbackIssueTitle}</p>
+                    <p className="text-sm text-muted-ink leading-relaxed">{d.feedbackIssueBody}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHasIssue((v) => !v)}
+                  aria-expanded={hasIssue}
+                  className={`px-4 py-2 rounded-full text-sm font-semibold transition-colors ${
+                    hasIssue
+                      ? "bg-[#ffdad6] text-[#ba1a1a]"
+                      : "bg-lilac text-muted-ink hover:bg-paper-3"
+                  }`}
+                >
+                  {d.feedbackIssueToggle}
+                </button>
+                {hasIssue && (
+                  <textarea
+                    value={issueText}
+                    onChange={(e) => setIssueText(e.target.value)}
+                    aria-label={d.feedbackIssueToggle}
+                    className="w-full min-h-[100px] resize-y rounded-2xl bg-sheet focus:bg-paper-2 border-0 outline-none px-4 py-3 text-ink text-sm leading-relaxed transition-colors"
+                    placeholder={d.feedbackIssuePlaceholder}
+                    maxLength={2000}
+                    autoFocus
+                  />
+                )}
+              </div>
 
               <div>
                 <p className="text-sm font-semibold text-ink mb-2">{d.feedbackRatingLabel}</p>

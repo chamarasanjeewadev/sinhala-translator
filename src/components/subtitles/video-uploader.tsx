@@ -12,6 +12,8 @@ import { getVideoDuration } from "@/lib/video-audio";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { t } from "@/lib/i18n/utils";
 import { toast } from "sonner";
+import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 
 interface VideoUploaderProps {
   onFileSelected: (file: File, durationSeconds: number) => void;
@@ -29,10 +31,12 @@ export function VideoUploader({ onFileSelected, disabled }: VideoUploaderProps) 
   const handleFile = useCallback(
     async (file: File) => {
       if (!SUPPORTED_VIDEO_TYPES.includes(file.type)) {
+        trackEvent("upload_rejected", { feature: "subtitles", reason: "format", type: file.type });
         toast.error(d.unsupportedFormat);
         return;
       }
       if (file.size > MAX_VIDEO_SIZE_BYTES) {
+        trackEvent("upload_rejected", { feature: "subtitles", reason: "size", mb: Math.round(file.size / 1048576) });
         toast.error(t(d.tooLarge, { size: MAX_VIDEO_SIZE_MB }));
         return;
       }
@@ -41,10 +45,12 @@ export function VideoUploader({ onFileSelected, disabled }: VideoUploaderProps) 
       try {
         const duration = await getVideoDuration(file);
         if (!Number.isFinite(duration) || duration <= 0) {
+          trackEvent("upload_rejected", { feature: "subtitles", reason: "unreadable", type: file.type });
           toast.error(d.unreadableVideo);
           return;
         }
         if (duration > MAX_VIDEO_DURATION_SECONDS) {
+          trackEvent("upload_rejected", { feature: "subtitles", reason: "too_long", seconds: Math.round(duration) });
           toast.error(
             t(d.tooLong, { minutes: MAX_VIDEO_DURATION_SECONDS / 60 })
           );
@@ -52,7 +58,8 @@ export function VideoUploader({ onFileSelected, disabled }: VideoUploaderProps) 
         }
         setFileName(file.name);
         onFileSelected(file, duration);
-      } catch {
+      } catch (err) {
+        trackEvent("upload_rejected", { feature: "subtitles", reason: "unreadable", type: file.type, message: errorText(err) });
         toast.error(d.unreadableVideo);
       } finally {
         setChecking(false);

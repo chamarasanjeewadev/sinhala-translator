@@ -15,6 +15,7 @@ import { unicodeToFmAbhaya } from "@/lib/sinhala-legacy";
 import { getVideoCapabilities } from "@/lib/video-support";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 
 interface ExportDialogProps {
   videoFile: File | null;
@@ -94,7 +95,7 @@ export function ExportDialog({
         toast.info(d.exportCancelled);
       } else {
         console.error("MP4 export failed:", err);
-        trackEvent("subtitles_export_failed", { format: "mp4" });
+        trackEvent("subtitles_export_failed", { format: "mp4", message: errorText(err) });
         toast.error(d.exportFailed);
       }
     } finally {

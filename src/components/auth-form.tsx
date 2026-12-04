@@ -19,6 +19,7 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { localePath, t } from "@/lib/i18n/utils";
 import { CREDIT_PACKAGES } from "@/lib/constants";
 import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -100,6 +101,7 @@ export function AuthForm({
         router.refresh();
       }
     } catch (err) {
+      trackEvent("auth_failed", { method: "email", mode, code: (err as { code?: string }).code ?? "unknown", message: errorText(err) });
       setError(err instanceof Error ? err.message : "An error occurred");
     } finally {
       setLoading(false);
@@ -115,6 +117,7 @@ export function AuthForm({
       options: { redirectTo: callbackUrl },
     });
     if (error) {
+      trackEvent("auth_failed", { method: "google", mode, code: error.code ?? "unknown", message: errorText(error) });
       setError(error.message);
     }
   };

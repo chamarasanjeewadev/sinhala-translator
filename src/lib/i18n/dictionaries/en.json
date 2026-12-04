@@ -93,6 +93,7 @@
     "footerLegal": "Legal",
     "footerPrivacy": "Privacy",
     "footerTerms": "Terms",
+    "footerRefund": "Refunds",
     "footerSupport": "Support",
     "footerCopyright": "© {year} HelaVoice.lk. All rights reserved.",
     "footerGritTechNetwork": "GritTech network",
@@ -367,6 +368,12 @@
     "feedbackSubmitFailed": "Could not submit feedback. Please try again.",
     "feedbackValidation": "Please add a rating and recommendation before submitting.",
     "feedbackWhyRequired": "Please tell us why you would not recommend the service.",
+    "feedbackIssueTitle": "Something not right?",
+    "feedbackIssueBody": "Sometimes a transcription doesn't come out right, or a run stops partway. If that happened, tell us. We'll look into it and get back to you. We're happy to help.",
+    "feedbackIssueToggle": "Report a problem",
+    "feedbackIssuePlaceholder": "What went wrong? E.g. wrong words, missing parts, it stopped, or minutes were used without a result.",
+    "feedbackIssueRequired": "Please describe the problem so we can help.",
+    "feedbackIssueThanks": "Thanks. We've got your report and will get back to you by email.",
     "yourTools": "Your tools",
     "yourToolsDesc": "Each card shows what the tool costs.",
     "takeTour": "Take the tour",
@@ -437,7 +444,11 @@
     "contactLead": "Questions about prices? Email",
     "contactOr": "or message us on WhatsApp at",
     "startFreeCount": "Start with {count} free credits",
-    "startPaid": "Create an account"
+    "startPaid": "Create an account",
+    "lkrTitle": "Card not working? Pay in rupees.",
+    "lkrBody": "You can pay in LKR by bank transfer. Message us on WhatsApp with the pack you want. We send the amount and payment details, and add your credits when the payment arrives.",
+    "lkrButton": "Pay in LKR on WhatsApp",
+    "lkrPrefill": "Hi HelaVoice, I want to buy credits and pay in rupees by bank transfer. My account email: "
   },
   "reviews": {
     "metaTitle": "HelaVoice Reviews: What Customers Say",

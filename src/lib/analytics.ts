@@ -1,6 +1,7 @@
 "use client";
 
 import { CREDIT_PACKAGES } from "@/lib/constants";
+import { PROBLEM_EVENTS } from "@/lib/problem-events";
 
 type AnalyticsParams = Record<string, string | number | boolean | null | undefined>;
 
@@ -22,11 +23,22 @@ export function trackEvent(eventName: string, params: AnalyticsParams = {}) {
   const w = window as GtagWindow;
   w.dataLayer = w.dataLayer || [];
   // gtag.js only processes real Arguments objects, not arrays.
+  // Error messages stay out of GA4 (they are masked server-side before our own DB stores them).
+  const { message: _message, ...gaParams } = params; // eslint-disable-line @typescript-eslint/no-unused-vars
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   (function gtag(..._args: unknown[]) {
     // eslint-disable-next-line prefer-rest-params
     w.dataLayer!.push(arguments);
-  })("event", eventName, { ...params, send_to: GA4_ID });
+  })("event", eventName, { ...gaParams, send_to: GA4_ID });
+  // Problems also go to our own DB: GA4 reporting isn't connected and Sentry is off in production.
+  if (PROBLEM_EVENTS.has(eventName)) {
+    fetch("/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: eventName, path: window.location.pathname, params }),
+      keepalive: true,
+    }).catch(() => {});
+  }
 }
 
 /** GA4 begin_checkout for a credit pack (list price; promo codes apply later at Stripe). */
