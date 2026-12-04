@@ -110,7 +110,7 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
           }),
         });
         if (!res.ok) {
-          const data: { error?: string; code?: string } = await res.json();
+          const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
           trackEvent("subtitles_failed", { stage: "analyze", status: res.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.generationFailed));
           setGenState("idle");
@@ -123,7 +123,8 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
         setAnalyzeResult(result);
         setCredits(result.currentCredits);
         setGenState("confirm");
-      } catch {
+      } catch (err) {
+        trackEvent("subtitles_failed", { stage: "analyze_network", message: errorText(err) });
         toast.error(d.generationFailed);
         setGenState("idle");
       }
@@ -222,7 +223,7 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
           break;
         }
         if (!res.ok) {
-          const data: { error?: string; code?: string } = await res.json();
+          const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
           trackEvent("subtitles_failed", { stage: "chunk", chunk: i, status: res.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.generationFailed));
           if (chunkArrays.length > 0) isPartial = true;
@@ -250,11 +251,13 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
       const finalSegments = mergeChunkSegments(chunkArrays);
       setSegments(finalSegments);
       skipNextAutosaveRef.current = true;
-      await persistProject({
+      const saved = await persistProject({
         segments: finalSegments,
         creditsUsed: usedCredits,
         isPartial,
       });
+      // shortcut: logged only, the user still sees the success toast; surface it in the UI if this shows up.
+      if (!saved) trackEvent("subtitles_failed", { stage: "save", credits: usedCredits });
       setGenState("idle");
       trackEvent("subtitles_generated", { credits: usedCredits, partial: isPartial, segments: finalSegments.length });
       toast.success(isPartial ? d.generatedPartial : d.generated);

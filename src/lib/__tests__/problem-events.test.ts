@@ -26,6 +26,7 @@ describe("featureOf", () => {
     expect(featureOf("api/transcribe-core")).toBe("transcription");
     expect(featureOf("tts_gate")).toBe("tts");
     expect(featureOf("text-to-speech:voice")).toBe("tts");
+    expect(featureOf("api/tts-core")).toBe("tts");
     expect(featureOf("subtitles_export_failed")).toBe("subtitles");
     expect(featureOf("scan-to-text:deduct")).toBe("scan");
     expect(featureOf("translator_audio_gate")).toBe("translate");
@@ -68,6 +69,14 @@ describe("errorText", () => {
     expect(errorText(new TypeError("boom"))).toBe("TypeError: boom");
     expect(errorText({ message: "row not found", code: "PGRST116" })).toBe("row not found");
     expect(errorText(undefined)).toBe("");
+    // JSON.parse quotes the input (model output / user text), so only the name is kept.
+    let parseError: unknown;
+    try {
+      JSON.parse("Sure, here is the private text");
+    } catch (e) {
+      parseError = e;
+    }
+    expect(errorText(parseError)).toBe("SyntaxError: invalid JSON");
   });
 });
 

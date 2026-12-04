@@ -7,6 +7,7 @@ import { Check, Copy, Download, FileText, ImagePlus, Loader2, ScanText, Volume2,
 import { toast } from "sonner";
 import { apiErrorMessage } from "@/lib/client-error";
 import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 import { prepareImage } from "@/lib/image-prep";
 import { writeHandoffText } from "@/lib/handoff";
 import { SCAN_MAX_PAGES, isScanMime, trimForTts } from "@/lib/scan-to-text";
@@ -134,12 +135,14 @@ export function ScanTool({
         if (res.status === 401) { setGate("login"); stopped = true; break; }
         if (res.status === 402) { setGate("credits"); stopped = true; trackEvent("scan_gate", { reason: "credits" }); break; }
         if (res.status === 429) { toast.error(l.rateLimited); stopped = true; break; }
+        trackEvent("scan_failed", { stage: "page", status: res.status, code: data?.code });
         patch(p.id, {
           state: "error",
           error: data?.code === "NO_TEXT_FOUND" ? l.noTextFound : apiErrorMessage(data, { serviceBusy: l.serviceBusy }, l.failed),
         });
-      } catch {
+      } catch (err) {
         if (signal.aborted) return;
+        trackEvent("scan_failed", { stage: "network", message: errorText(err) });
         patch(p.id, { state: "error", error: l.failed });
       }
     }

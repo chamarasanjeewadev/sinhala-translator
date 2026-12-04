@@ -180,7 +180,10 @@ export function TtsTool({
   const generate = async () => {
     const t = text.trim();
     if (!t || busy) return;
-    if (status && !status.signedIn) return void setGate("login");
+    if (status && !status.signedIn) {
+      trackEvent("tts_gate", { reason: "login" });
+      return void setGate("login");
+    }
     if (overLimit) return void toast.error(l.tooLong.replace("{limit}", String(TTS_MAX_CHARS)));
     setBusy(true);
     setGate(null);
@@ -192,12 +195,18 @@ export function TtsTool({
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
-        if (res.status === 401) return void setGate("login");
+        if (res.status === 401) {
+          trackEvent("tts_gate", { reason: "login" });
+          return void setGate("login");
+        }
         if (res.status === 402) {
           trackEvent("tts_gate", { reason: "credits" });
           return void setGate("credits");
         }
-        if (res.status === 429) return void toast.error(l.rateLimited);
+        if (res.status === 429) {
+          trackEvent("tts_failed", { stage: "rate_limited", status: 429 });
+          return void toast.error(l.rateLimited);
+        }
         if (data?.code === "NO_CUSTOM_VOICE" || data?.code === "CUSTOM_VOICE_GONE") {
           setVoice(DEFAULT_TTS_VOICE);
           void loadStatus();

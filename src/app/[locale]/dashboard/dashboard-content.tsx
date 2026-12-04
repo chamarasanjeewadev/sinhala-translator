@@ -426,7 +426,7 @@ export function DashboardContent({
         });
 
         if (!res.ok) {
-          const data: { error?: string; code?: string } = await res.json();
+          const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
           trackEvent("transcription_failed", { stage: "analyze", status: res.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           setTranscribeState("idle");
@@ -587,7 +587,7 @@ export function DashboardContent({
         });
 
         if (!saveRes.ok) {
-          const data: { error?: string; code?: string } = await saveRes.json();
+          const data = (await saveRes.json().catch(() => ({}))) as { error?: string; code?: string };
           trackEvent("transcription_failed", { stage: "save", status: saveRes.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           setTranscribeState("idle");

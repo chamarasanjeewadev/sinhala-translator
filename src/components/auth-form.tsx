@@ -98,7 +98,7 @@ export function AuthForm({
         router.refresh();
       }
     } catch (err) {
-      trackEvent("auth_failed", { method: "email", mode, code: (err as { code?: string }).code ?? errorText(err) });
+      trackEvent("auth_failed", { method: "email", mode, code: (err as { code?: string }).code ?? "unknown", message: errorText(err) });
       setError(err instanceof Error ? err.message : "An error occurred");
     } finally {
       setLoading(false);
@@ -114,7 +114,7 @@ export function AuthForm({
       options: { redirectTo: callbackUrl },
     });
     if (error) {
-      trackEvent("auth_failed", { method: "google", mode, code: error.code ?? errorText(error) });
+      trackEvent("auth_failed", { method: "google", mode, code: error.code ?? "unknown", message: errorText(error) });
       setError(error.message);
     }
   };

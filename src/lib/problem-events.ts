@@ -22,7 +22,7 @@ export const PROBLEM_EVENTS = new Set([
 /** One feature vocabulary for client event names, explicit `feature` params and server route names. */
 export function featureOf(name: string): string {
   if (/^transcri|^api\/(credits|transcribe)/.test(name)) return "transcription";
-  if (/^(tts|text-to-speech)|^api\/v1\/audio/.test(name)) return "tts";
+  if (/^(api\/)?(tts|text-to-speech)|^api\/v1\/audio/.test(name)) return "tts";
   if (/^subtitle/.test(name)) return "subtitles";
   if (/^scan/.test(name)) return "scan";
   if (/translat/.test(name)) return "translate";
@@ -45,6 +45,8 @@ export function cleanDetail(raw: unknown): Record<string, string | number | bool
 
 /** Message of any thrown value, for event detail. */
 export function errorText(error: unknown): string {
+  // JSON.parse errors quote a snippet of the input (model output, user text): keep the name only.
+  if (error instanceof SyntaxError) return "SyntaxError: invalid JSON";
   if (error instanceof Error) return `${error.name}: ${error.message}`;
   // Supabase errors can be plain { message, code } objects.
   if (error && typeof error === "object" && "message" in error) return String(error.message);

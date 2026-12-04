@@ -15,9 +15,10 @@ export async function POST(request: Request) {
   const event = typeof body?.event === "string" ? body.event : "";
   if (!PROBLEM_EVENTS.has(event)) return privateJson({ error: "Unknown event" }, { status: 400 });
 
-  // Reuses the translate limiter (15/min) under its own key: plenty for real failures, caps junk.
+  // Reuses the per-IP API limiter (300/min) under its own key: loose enough for carrier NAT
+  // (many Sri Lankan mobile users share one IP), still caps a junk flood.
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  if (!(await checkRateLimit(`events:${ip}`, "TRANSLATE_RATE_LIMITER"))) {
+  if (!(await checkRateLimit(`events:${ip}`, "API_IP_RATE_LIMITER"))) {
     return privateJson({ error: "Too many events" }, { status: 429 });
   }
 

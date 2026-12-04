@@ -18,7 +18,8 @@ export async function GET(request: Request) {
       ? (localeCookie as Locale)
       : defaultLocale;
 
-  let failCode = searchParams.get("error_code") ?? "no_code";
+  const providerError = searchParams.get("error_code") ?? searchParams.get("error");
+  let failCode = providerError ?? "no_code";
   if (code) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
@@ -36,7 +37,8 @@ export async function GET(request: Request) {
     }
   }
 
-  await recordProblem({
+  // A bare hit (no code, no provider error) is a bot or a stale link, not a failed sign-in.
+  if (code || providerError) await recordProblem({
     source: "server",
     event: "auth_failed",
     feature: "auth",
