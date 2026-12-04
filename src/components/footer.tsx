@@ -3,7 +3,7 @@ import { localePath } from "@/lib/i18n/utils";
 import type { Locale } from "@/lib/i18n/config";
 import type { Dictionary } from "@/lib/i18n/get-dictionary";
 import { WhatsAppIcon } from "@/components/whatsapp-icon";
-import { SUPPORT_EMAIL, WHATSAPP_NUMBER_DISPLAY, whatsappLink } from "@/lib/contact";
+import { BUSINESS_ADDRESS, SUPPORT_EMAIL, WHATSAPP_NUMBER_DISPLAY, whatsappLink } from "@/lib/contact";
 
 type FooterProps = {
   locale: Locale;
@@ -49,6 +49,7 @@ export function Footer({ locale, dict }: FooterProps) {
   const legal = [
     { href: "/privacy", label: d.footerPrivacy },
     { href: "/terms", label: d.footerTerms },
+    { href: "/refund-policy", label: d.footerRefund },
     { href: "/support", label: d.footerSupport },
   ];
 
@@ -86,6 +87,9 @@ export function Footer({ locale, dict }: FooterProps) {
                 {WHATSAPP_NUMBER_DISPLAY}
               </a>
             </p>
+            {BUSINESS_ADDRESS && (
+              <address className="mt-2 text-[0.9375rem] not-italic text-on-night-muted">{BUSINESS_ADDRESS}</address>
+            )}
           </div>
 
           {/* Product: two short columns */}

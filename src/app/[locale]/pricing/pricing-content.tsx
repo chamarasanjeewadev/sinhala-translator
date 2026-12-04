@@ -65,8 +65,15 @@ export function PricingContent({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoaded, user]);
 
+  // After a failed or cancelled card checkout, point the buyer at rupee payment.
+  const [cardFailed, setCardFailed] = useState(false);
+  useEffect(() => {
+    if (cardFailed) document.getElementById("pay-lkr")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [cardFailed]);
+
   useEffect(() => {
     if (searchParams.get("payment") !== "cancelled") return;
+    setCardFailed(true);
     const sessionId = searchParams.get("session_id");
     if (!sessionId) {
       trackEvent("checkout_cancelled", { reason: "unknown" });
@@ -217,6 +224,27 @@ export function PricingContent({
             </li>
           ))}
         </ul>
+
+        {/* ── Pay in rupees (manual bank transfer via WhatsApp) ─────────── */}
+        <div
+          id="pay-lkr"
+          className={`mt-8 flex flex-col gap-4 rounded-2xl p-6 sm:flex-row sm:items-center sm:justify-between ${cardFailed ? "border-2 border-ink bg-mint" : "border border-ink/10 bg-paper"}`}
+        >
+          <div className="max-w-2xl">
+            <p className="font-semibold">{d.lkrTitle}</p>
+            <p className="mt-1 text-sm leading-relaxed text-ink/70">{d.lkrBody}</p>
+          </div>
+          <a
+            // The buyer types their email: putting it in the URL would leak it to analytics.
+            href={whatsappLink(d.lkrPrefill)}
+            target="_blank"
+            rel="noopener"
+            onClick={() => trackEvent("lkr_payment_click", { card_failed: cardFailed })}
+            className="inline-flex h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-ink px-5 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-ink-2 active:translate-y-px"
+          >
+            {d.lkrButton}
+          </a>
+        </div>
 
         {/* ── Which tools are free and which use credits ───────────────── */}
         <section id="tools" className="mt-20 scroll-mt-20">

@@ -93,6 +93,7 @@
     "footerLegal": "නීතිමය",
     "footerPrivacy": "පෞද්ගලිකත්වය",
     "footerTerms": "කොන්දේසි",
+    "footerRefund": "ආපසු ගෙවීම්",
     "footerSupport": "සහාය",
     "footerCopyright": "© {year} HelaVoice.lk. සියලු හිමිකම් ඇවිරිණි.",
     "footerGritTechNetwork": "GritTech ජාලය",
@@ -443,7 +444,11 @@
     "contactLead": "මිල ගැන ප්‍රශ්න තිබේද? ඊමේල් කරන්න",
     "contactOr": "හෝ WhatsApp පණිවිඩයක් එවන්න",
     "startFreeCount": "නොමිලේ ක්‍රෙඩිට් {count} සමඟ අරඹන්න",
-    "startPaid": "ගිණුමක් සාදන්න"
+    "startPaid": "ගිණුමක් සාදන්න",
+    "lkrTitle": "කාඩ්පතෙන් ගෙවිය නොහැකිද? රුපියල්වලින් ගෙවන්න.",
+    "lkrBody": "බැංකු මාරු කිරීමකින් රුපියල්වලින් ගෙවිය හැකිය. ඔබට අවශ්‍ය පැකේජය WhatsApp මගින් අපට දන්වන්න. අපි මුදල සහ ගෙවීම් විස්තර එවා, ගෙවීම ලැබුණු විට ඔබේ ක්‍රෙඩිට් එකතු කරන්නෙමු.",
+    "lkrButton": "WhatsApp හරහා රුපියල්වලින් ගෙවන්න",
+    "lkrPrefill": "ආයුබෝවන් HelaVoice, මට ක්‍රෙඩිට් මිලදී ගෙන බැංකු මාරු කිරීමකින් රුපියල්වලින් ගෙවීමට අවශ්‍යයි. මගේ ගිණුමේ ඊමේල්: "
   },
   "reviews": {
     "metaTitle": "HelaVoice සමාලෝචන: පාරිභෝගිකයින් කියන දේ",

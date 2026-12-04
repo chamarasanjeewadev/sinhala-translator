@@ -2,7 +2,7 @@ import type { LegalDoc } from "@/components/legal-page";
 
 const en: LegalDoc = {
   title: "Terms of Service",
-  updated: "Last updated: June 12, 2026",
+  updated: "Last updated: December 4, 2026",
   intro: [
     "These Terms of Service (\"Terms\") govern your use of the HelaVoice website (helavoice.lk) and the HelaVoice mobile app (together, the \"Service\"), operated by HelaVoice. By creating an account or using the Service you agree to these Terms.",
   ],
@@ -22,8 +22,8 @@ const en: LegalDoc = {
     {
       heading: "Credits and payments",
       body: [
-        "The Service uses prepaid credits: one credit corresponds to one minute of audio transcription, and translation costs are shown before you confirm. New accounts may receive free credits as a welcome bonus from time to time.",
-        "Credits can be purchased on the website (processed by Stripe) or inside the iOS app (processed by Apple as an in-app purchase). Credits are not transferable, have no cash value, and unused credits are forfeited when an account is deleted.",
+        "The Service uses prepaid credits. What each tool costs in credits is shown on the pricing page and before you confirm a job. New accounts may receive free credits as a welcome bonus from time to time.",
+        "Credits can be purchased on the website (card payments processed by Stripe), inside the iOS app (processed by Apple as an in-app purchase), or in Sri Lankan rupees by bank transfer arranged with us on WhatsApp. Credits are not transferable, have no cash value, and unused credits are forfeited when an account is deleted.",
         "Except where required by law or by the rules of the store you purchased through, purchases are non-refundable. Purchases made through Apple are subject to Apple's refund policies and must be requested through Apple.",
       ],
     },
@@ -70,7 +70,7 @@ const en: LegalDoc = {
 
 const si: LegalDoc = {
   title: "සේවා කොන්දේසි",
-  updated: "අවසන් යාවත්කාලීනය: 2026 ජුනි 12",
+  updated: "අවසන් යාවත්කාලීනය: 2026 දෙසැම්බර් 4",
   intro: [
     "මෙම සේවා කොන්දේසි (\"කොන්දේසි\") HelaVoice වෙබ් අඩවිය (helavoice.lk) සහ HelaVoice ජංගම යෙදුම (\"සේවාව\") භාවිතය පාලනය කරයි. ගිණුමක් සෑදීමෙන් හෝ සේවාව භාවිතා කිරීමෙන් ඔබ මෙම කොන්දේසිවලට එකඟ වේ.",
   ],
@@ -90,9 +90,9 @@ const si: LegalDoc = {
     {
       heading: "ක්‍රෙඩිට් සහ ගෙවීම්",
       body: [
-        "සේවාව පෙරගෙවුම් ක්‍රෙඩිට් භාවිතා කරයි: එක් ක්‍රෙඩිට් එකක් ශ්‍රව්‍ය පිටපත් කිරීමේ මිනිත්තුවකට අනුරූප වන අතර, පරිවර්තන ගාස්තු තහවුරු කිරීමට පෙර පෙන්වනු ලැබේ. නව ගිණුම්වලට නොමිලේ ක්‍රෙඩිට් ලැබේ.",
-        "ක්‍රෙඩිට් වෙබ් අඩවියෙන් (Stripe හරහා) හෝ iOS යෙදුම තුළින් (Apple යෙදුම් තුළ මිලදී ගැනීමක් ලෙස) මිලදී ගත හැකිය. ක්‍රෙඩිට් වෙනත් අයකුට මාරු කළ නොහැකි අතර මුදල් වටිනාකමක් නැත; ගිණුම මැකූ විට ඉතිරි ක්‍රෙඩිට් අහිමි වේ.",
-        "නීතියෙන් අවශ්‍ය වන අවස්ථා හැර, මිලදී ගැනීම් ආපසු ගෙවනු නොලැබේ. Apple හරහා කළ මිලදී ගැනීම් සඳහා ආපසු ගෙවීම් Apple වෙතින් ඉල්ලිය යුතුය.",
+        "සේවාව පෙරගෙවුම් ක්‍රෙඩිට් භාවිතා කරයි. එක් එක් මෙවලම සඳහා අවශ්‍ය ක්‍රෙඩිට් ගණන මිල ගණන් පිටුවේ සහ කාර්යයක් තහවුරු කිරීමට පෙර පෙන්වනු ලැබේ. නව ගිණුම්වලට කලින් කලට නොමිලේ ක්‍රෙඩිට් ලැබිය හැකිය.",
+        "ක්‍රෙඩිට් වෙබ් අඩවියෙන් (කාඩ්පත් ගෙවීම් Stripe හරහා), iOS යෙදුම තුළින් (Apple යෙදුම් තුළ මිලදී ගැනීමක් ලෙස), හෝ WhatsApp හරහා අප සමඟ සකස් කරගන්නා බැංකු මාරු කිරීමකින් ශ්‍රී ලංකා රුපියල්වලින් මිලදී ගත හැකිය. ක්‍රෙඩිට් වෙනත් අයකුට මාරු කළ නොහැකි අතර මුදල් වටිනාකමක් නැත; ගිණුම මැකූ විට ඉතිරි ක්‍රෙඩිට් අහිමි වේ.",
+        "නීතියෙන් හෝ ඔබ මිලදී ගත් store එකේ නීතිරීතිවලින් අවශ්‍ය වන අවස්ථා හැර, මිලදී ගැනීම් ආපසු ගෙවනු නොලැබේ. Apple හරහා කළ මිලදී ගැනීම් සඳහා ආපසු ගෙවීම් Apple වෙතින් ඉල්ලිය යුතුය.",
       ],
     },
     {
