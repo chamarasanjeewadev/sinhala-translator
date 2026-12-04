@@ -3,6 +3,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { PromoCodeForm } from "@/components/promo-code-form";
 import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 import { useSearchParams, useRouter } from "next/navigation";
 import Image from "next/image";
 import {
@@ -426,6 +427,7 @@ export function DashboardContent({
 
         if (!res.ok) {
           const data: { error?: string; code?: string } = await res.json();
+          trackEvent("transcription_failed", { stage: "analyze", status: res.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           setTranscribeState("idle");
           return;
@@ -442,7 +444,8 @@ export function DashboardContent({
         }
         setAnalyzeResult(result);
         setTranscribeState("ready");
-      } catch {
+      } catch (err) {
+        trackEvent("transcription_failed", { stage: "decode", message: errorText(err), type: source.type });
         toast.error(d.transcriptionFailed);
         setTranscribeState("idle");
       }
@@ -478,6 +481,7 @@ export function DashboardContent({
       let usedCredits = 0;
       let lastCreditsRemaining = analyzeResult.currentCredits;
       let isPartial = false;
+      let failure: Record<string, string | number | undefined> | null = null;
 
       for (let i = 0; i < chunks.length; i++) {
         if (cancelledRef.current) return;
@@ -521,6 +525,7 @@ export function DashboardContent({
           // Network drop mid-run: earlier chunks are already billed, so save
           // them as a partial transcript instead of throwing them away.
           // With no text yet, the "nothing transcribed" branch below shows the toast.
+          failure = { stage: "chunk_network", chunk: i };
           if (fullText) {
             toast.error(d.transcriptionFailed);
             isPartial = true;
@@ -538,6 +543,7 @@ export function DashboardContent({
         if (!res.ok) {
           // A gateway timeout returns HTML, not JSON — don't let that throw away the partial.
           const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+          failure = { stage: "chunk", chunk: i, status: res.status, code: data.code };
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           if (fullText) {
             isPartial = true;
@@ -548,6 +554,7 @@ export function DashboardContent({
         const data = (await res.json().catch(() => null)) as ChunkTranscribeResponse | null;
         if (!data) {
           // Truncated body (connection cut mid-response): keep what's already billed.
+          failure = { stage: "chunk_truncated", chunk: i };
           if (fullText) {
             toast.error(d.transcriptionFailed);
             isPartial = true;
@@ -563,6 +570,7 @@ export function DashboardContent({
       }
 
       if (cancelledRef.current) return;
+      if (failure) trackEvent("transcription_failed", { ...failure, chunks: chunks.length, saved_partial: !!fullText });
 
       if (fullText) {
         const saveRes = await fetch("/api/transcribe/save", {
@@ -580,6 +588,7 @@ export function DashboardContent({
 
         if (!saveRes.ok) {
           const data: { error?: string; code?: string } = await saveRes.json();
+          trackEvent("transcription_failed", { stage: "save", status: saveRes.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
           setTranscribeState("idle");
           return;
@@ -599,10 +608,13 @@ export function DashboardContent({
           saveData.transcriptionId
         );
       } else {
+        // isPartial with no text = out of credits at chunk 1, already logged as credits_blocked.
+        if (!failure && !isPartial) trackEvent("transcription_failed", { stage: "empty", chunks: chunks.length });
         toast.error(d.transcriptionFailed);
         setTranscribeState("idle");
       }
-    } catch {
+    } catch (err) {
+      trackEvent("transcription_failed", { stage: "process", message: errorText(err) });
       toast.error(d.transcriptionFailed);
       setTranscribeState("idle");
     }

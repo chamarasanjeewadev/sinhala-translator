@@ -3,6 +3,8 @@ import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { defaultLocale, type Locale, locales } from "@/lib/i18n/config";
 import { localePath } from "@/lib/i18n/utils";
+import { recordProblem } from "@/lib/report-error";
+import { clientPlatform } from "@/lib/client-platform";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
@@ -16,9 +18,11 @@ export async function GET(request: Request) {
       ? (localeCookie as Locale)
       : defaultLocale;
 
+  let failCode = searchParams.get("error_code") ?? "no_code";
   if (code) {
     const supabase = await createClient();
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    failCode = error?.code ?? error?.name ?? failCode;
     if (!error) {
       const res = noStoreRedirect(`${origin}${localePath(next, locale)}`);
       const user = data.user;
@@ -32,6 +36,14 @@ export async function GET(request: Request) {
     }
   }
 
+  await recordProblem({
+    source: "server",
+    event: "auth_failed",
+    feature: "auth",
+    client: clientPlatform(request.headers.get("user-agent")),
+    path: "/auth/callback",
+    detail: { stage: "callback", code: failCode },
+  });
   return noStoreRedirect(
     `${origin}${localePath("/login", locale)}?error=auth_failed`
   );

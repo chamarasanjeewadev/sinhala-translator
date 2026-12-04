@@ -17,6 +17,7 @@ import { StylePanel } from "./style-panel";
 import { ExportDialog } from "./export-dialog";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 import { apiErrorMessage } from "@/lib/client-error";
 import { t } from "@/lib/i18n/utils";
 import { takePendingVideo } from "@/lib/pending-video";
@@ -110,11 +111,15 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
         });
         if (!res.ok) {
           const data: { error?: string; code?: string } = await res.json();
+          trackEvent("subtitles_failed", { stage: "analyze", status: res.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.generationFailed));
           setGenState("idle");
           return;
         }
         const result: SubtitleAnalyzeResponse = await res.json();
+        if (!result.canProceed) {
+          trackEvent("credits_blocked", { feature: "subtitles", stage: "analyze", needed: result.requiredCredits, available: result.currentCredits });
+        }
         setAnalyzeResult(result);
         setCredits(result.currentCredits);
         setGenState("confirm");
@@ -180,6 +185,7 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
     try {
       const chunks = await extractAudioChunks(videoFile);
       if (chunks.length === 0) {
+        trackEvent("subtitles_failed", { stage: "no_audio", type: videoFile.type });
         toast.error(d.noAudioTrack);
         setGenState("idle");
         return;
@@ -211,11 +217,13 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
 
         if (res.status === 402) {
           isPartial = true;
+          trackEvent("credits_blocked", { feature: "subtitles", stage: "mid_run", chunk: i });
           toast.error(d.insufficientCredits);
           break;
         }
         if (!res.ok) {
           const data: { error?: string; code?: string } = await res.json();
+          trackEvent("subtitles_failed", { stage: "chunk", chunk: i, status: res.status, code: data.code });
           toast.error(apiErrorMessage(data, d, d.generationFailed));
           if (chunkArrays.length > 0) isPartial = true;
           else {
@@ -252,7 +260,8 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
       toast.success(isPartial ? d.generatedPartial : d.generated);
     } catch (err) {
       console.error("Subtitle generation failed:", err);
-      trackEvent("subtitles_failed", {});
+      // Mostly mediabunny audio extraction (unsupported codec, memory) or a dropped connection.
+      trackEvent("subtitles_failed", { stage: "extract_or_network", message: errorText(err), type: videoFile.type });
       toast.error(d.generationFailed);
       setGenState("idle");
     }

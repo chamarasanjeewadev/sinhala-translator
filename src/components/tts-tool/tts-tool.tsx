@@ -8,6 +8,7 @@ import { useSinglishTyping } from "@/components/singlish/use-singlish-typing";
 import { SinglishWordPreview } from "@/components/singlish/singlish-word-preview";
 import { apiErrorMessage } from "@/lib/client-error";
 import { trackEvent } from "@/lib/analytics";
+import { errorText } from "@/lib/problem-events";
 import { readHandoffText } from "@/lib/handoff";
 import { PricingBuyButton } from "@/components/pricing-buy-button";
 import { CREDIT_PACKAGES } from "@/lib/constants";
@@ -203,6 +204,7 @@ export function TtsTool({
           return void toast.error(myVoice.gone);
         }
         if (data?.code === "TOO_LONG") return void toast.error(l.tooLong.replace("{limit}", String(TTS_MAX_CHARS)));
+        trackEvent("tts_failed", { stage: "generate", status: res.status, code: data?.code, voice, chars: t.length });
         return void toast.error(apiErrorMessage(data, { serviceBusy: l.serviceBusy }, l.failed));
       }
       const blob = await res.blob();
@@ -232,7 +234,8 @@ export function TtsTool({
           : l.resultFree
       );
       trackEvent("tts_generated", { chars: t.length, voice, credits: charged });
-    } catch {
+    } catch (err) {
+      trackEvent("tts_failed", { stage: "network", message: errorText(err), voice, chars: t.length });
       toast.error(l.failed);
     } finally {
       setBusy(false);

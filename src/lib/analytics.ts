@@ -1,6 +1,7 @@
 "use client";
 
 import { CREDIT_PACKAGES } from "@/lib/constants";
+import { PROBLEM_EVENTS } from "@/lib/problem-events";
 
 type AnalyticsParams = Record<string, string | number | boolean | null | undefined>;
 
@@ -27,6 +28,15 @@ export function trackEvent(eventName: string, params: AnalyticsParams = {}) {
     // eslint-disable-next-line prefer-rest-params
     w.dataLayer!.push(arguments);
   })("event", eventName, { ...params, send_to: GA4_ID });
+  // Problems also go to our own DB: GA4 reporting isn't connected and Sentry is off in production.
+  if (PROBLEM_EVENTS.has(eventName)) {
+    fetch("/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event: eventName, path: window.location.pathname, params }),
+      keepalive: true,
+    }).catch(() => {});
+  }
 }
 
 /** GA4 begin_checkout for a credit pack (list price; promo codes apply later at Stripe). */

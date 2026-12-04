@@ -9,6 +9,7 @@ import {
 } from "@/lib/constants";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { t } from "@/lib/i18n/utils";
+import { trackEvent } from "@/lib/analytics";
 
 interface AudioUploaderProps {
   onFileSelected: (file: File) => void;
@@ -48,10 +49,12 @@ export function AudioUploader({
   const handleFile = useCallback(
     (file: File) => {
       if (!SUPPORTED_AUDIO_TYPES.includes(file.type)) {
+        trackEvent("upload_rejected", { feature: "transcription", reason: "format", type: file.type });
         alert(d.unsupportedFormat);
         return;
       }
       if (file.size > maxMb * 1024 * 1024) {
+        trackEvent("upload_rejected", { feature: "transcription", reason: "size", mb: Math.round(file.size / 1048576) });
         alert(t(d.tooLarge, { size: maxMb }));
         return;
       }
