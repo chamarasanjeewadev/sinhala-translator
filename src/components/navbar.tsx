@@ -192,22 +192,25 @@ export function Navbar() {
   useEffect(() => {
     const supabase = getSupabase();
 
+    const loadCredits = async () => {
+      const res = await fetch("/api/credits");
+      if (res.ok) {
+        const data: { credits: number } = await res.json();
+        setCredits(data.credits);
+      }
+    };
+
     const getUser = async () => {
       const {
         data: { user },
       } = await supabase.auth.getUser();
       setUser(user);
-
-      if (user) {
-        const res = await fetch("/api/credits");
-        if (res.ok) {
-          const data: { credits: number } = await res.json();
-          setCredits(data.credits);
-        }
-      }
+      if (user) await loadCredits();
     };
 
     getUser();
+    // Pages that change the balance in place (e.g. the QR pay dialog) fire this.
+    window.addEventListener("hv:credits-changed", loadCredits);
 
     const {
       data: { subscription },
@@ -218,7 +221,10 @@ export function Navbar() {
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      window.removeEventListener("hv:credits-changed", loadCredits);
+    };
   }, []);
 
   useEffect(() => {

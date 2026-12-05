@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { t } from "@/lib/i18n/utils";
@@ -34,7 +33,6 @@ export function QrPayDialog({
   festive?: boolean;
 }) {
   const d = useDictionary().pricing;
-  const router = useRouter();
   const [reference, setReference] = useState("");
   const [busy, setBusy] = useState(false);
   const [resultKey, setResultKey] = useState<string | null>(null);
@@ -65,7 +63,7 @@ export function QrPayDialog({
       const data = (await res.json().catch(() => null)) as { status?: string; key?: string } | null;
       if (data?.key && KEYS.includes(data.key)) key = data.key;
       if (data?.status === "granted" || data?.status === "pending") {
-        if (data.status === "granted") router.refresh(); // credit balance in the navbar
+        if (data.status === "granted") window.dispatchEvent(new Event("hv:credits-changed")); // navbar re-fetches the balance
         onDone(data.status);
       }
     } catch {

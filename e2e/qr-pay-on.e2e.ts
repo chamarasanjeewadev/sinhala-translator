@@ -1,28 +1,12 @@
-import type { Page } from "@playwright/test";
 import { test, expect, en, json, signedInOnly } from "./helpers";
+import { blockCardCheckouts, dollars, rupees, scanPay } from "./qr-pay-helpers";
 
 // Scan & pay with NEXT_PUBLIC_QR_PAY=on: runs on the :3112 server (PayHere sandbox on too; see
 // playwright.config.ts). /api/qr-pay/claim is always stubbed, so the database is never touched.
 
 const p = en.pricing;
-const scanPay = (page: Page, price: string) =>
-  page.getByRole("button", { name: p.qrTitle.replace("{price}", price), exact: true });
-const rupees = (page: Page) =>
-  page.getByRole("group", { name: p.currencyLabel }).getByRole("button", { name: p.currencyLkr }).click();
-const dollars = (page: Page) =>
-  page.getByRole("group", { name: p.currencyLabel }).getByRole("button", { name: p.currencyUsd }).click();
 // Herath is bold in the dialog, so match the line by its plain text.
 const HERATH = "Your bank app will show the name Herath. That's us (HelaVoice).";
-
-// Card checkouts must never start from a QR flow.
-async function blockCardCheckouts(page: Page) {
-  const hits: string[] = [];
-  await page.route(/\/api\/(stripe|payhere)\/checkout/, (r) => {
-    hits.push(r.request().url());
-    return r.abort();
-  });
-  return hits;
-}
 
 test.describe("outside Sri Lanka", () => {
   test.use({ timezoneId: "UTC" });
@@ -54,7 +38,12 @@ test.describe("signed in", () => {
       body = r.request().postDataJSON();
       return json(r, { status: "granted", key: "qrGranted" });
     });
+    // Navbar balance: 100 before the claim, 160 after it, so the re-fetch shows up.
+    await page.route("**/api/credits", (r) => json(r, { credits: body ? 160 : 100 }));
     await page.goto("/pricing");
+    const navCredits = (n: number) =>
+      page.getByRole("banner").getByText(en.navbar.creditsShort.replace("{count}", String(n)), { exact: true }).filter({ visible: true });
+    await expect(navCredits(100)).toBeVisible();
     await expect(scanPay(page, "Rs 1,700")).toBeEnabled();
     await scanPay(page, "Rs 1,700").click();
 
@@ -77,6 +66,9 @@ test.describe("signed in", () => {
     await dialog.getByRole("button", { name: p.qrSubmit }).click();
     await expect(dialog.getByText(p.qrGranted.replace("{credits}", "60"))).toBeVisible();
     expect(body).toEqual({ packageId: "pack_10", reference: "AB123456" });
+    await page.keyboard.press("Escape"); // the open modal hides the page from role queries
+    await expect(dialog).toHaveCount(0);
+    await expect(navCredits(160)).toBeVisible(); // navbar re-fetched without a reload
     expect(cards).toEqual([]);
     expectNoConsoleErrors();
   });

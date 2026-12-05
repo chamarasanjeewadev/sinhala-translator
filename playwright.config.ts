@@ -16,6 +16,8 @@ const live = !!process.env.E2E_LIVE;
 // PayHere and QR pay sit behind build-time flags (NEXT_PUBLIC_PAYHERE_MODE, NEXT_PUBLIC_QR_PAY), so
 // their flag-on specs get a second `next dev` on 3112; 3100 runs with both off, as live does today.
 const payhere = !remote && !live;
+// QR pay on with PayHere off, the likely launch setup, gets a third server.
+const QR_ONLY_URL = "http://localhost:3113";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -42,7 +44,7 @@ export default defineConfig({
       name: "chromium",
       // *.e2e.ts so vitest's default *.spec/*.test glob never picks these up.
       testMatch: /.*\.e2e\.ts$/,
-      testIgnore: /(payhere|qr-pay)-on\.e2e\.ts$/,
+      testIgnore: /((payhere|qr-pay)-on|qr-pay-only)\.e2e\.ts$/,
       use: { ...devices["Desktop Chrome"] },
       dependencies: remote ? [] : ["setup"],
       // Against a deployed site only the read-only public smoke runs. Filters sit on this
@@ -56,6 +58,12 @@ export default defineConfig({
             name: "payhere-on",
             testMatch: /(payhere|qr-pay)-on\.e2e\.ts$/,
             use: { ...devices["Desktop Chrome"], baseURL: PAYHERE_E2E.url },
+            dependencies: ["setup"],
+          },
+          {
+            name: "qr-only",
+            testMatch: /qr-pay-only\.e2e\.ts$/,
+            use: { ...devices["Desktop Chrome"], baseURL: QR_ONLY_URL },
             dependencies: ["setup"],
           },
         ]
@@ -87,6 +95,13 @@ export default defineConfig({
                   PAYHERE_MERCHANT_SECRET: PAYHERE_E2E.secret,
                   PAYHERE_NOTIFY_URL: "",
                 },
+              },
+              {
+                command: `yarn next dev --port ${new URL(QR_ONLY_URL).port}`,
+                url: QR_ONLY_URL,
+                reuseExistingServer: false,
+                timeout: 180_000,
+                env: { E2E_DIST_DIR: ".next/e2e-qr-only", NEXT_PUBLIC_PAYHERE_MODE: "off", NEXT_PUBLIC_QR_PAY: "on" },
               },
             ]
           : []),
