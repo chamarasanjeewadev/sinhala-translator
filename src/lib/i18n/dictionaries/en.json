@@ -436,7 +436,7 @@
     "toolsLead": "Four tools are free with no account. The others are paid from your credit balance at the rates below.",
     "h1": "HelaVoice credit prices",
     "lead": "Buy a pack once and spend it on any paid tool. Prices are in US dollars, credits never expire, and there is no subscription.",
-    "promo": "Have a promo code? Enter it at checkout.",
+    "promo": "Have a promo code? Enter it at checkout (any pack except Mini).",
     "faqTitle": "Questions about credits",
     "faqCreditsQ": "How do credits work?",
     "faqCreditsA": "Voice to text uses 1 credit per {chunkMin} minutes of audio. Subtitles use 2 credits a minute of video. Credits come off only when the job succeeds.",
