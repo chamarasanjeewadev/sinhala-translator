@@ -25,6 +25,8 @@ export interface CreditPackage {
   credits: number;
   price: number; // in cents
   priceDisplay: string;
+  /** Whole rupees for PayHere; no value = no LKR card button for this pack. */
+  priceLkr?: number;
   popular?: boolean;
 }
 

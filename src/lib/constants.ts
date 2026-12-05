@@ -1,5 +1,6 @@
 import { CreditPackage } from "./types";
 
+// priceLkr (PayHere): USD price at the CBSL rate 332.9505 (4 Dec 2026), rounded up to Rs 50; owner-approved method 2026-12-05.
 export const CREDIT_PACKAGES: CreditPackage[] = [
   {
     id: "pack_10",
@@ -7,6 +8,7 @@ export const CREDIT_PACKAGES: CreditPackage[] = [
     credits: 60,
     price: 500,
     priceDisplay: "$5",
+    priceLkr: 1700,
   },
   {
     id: "pack_50",
@@ -14,6 +16,7 @@ export const CREDIT_PACKAGES: CreditPackage[] = [
     credits: 300,
     price: 2000,
     priceDisplay: "$20",
+    priceLkr: 6700,
     popular: true,
   },
   {
@@ -22,6 +25,7 @@ export const CREDIT_PACKAGES: CreditPackage[] = [
     credits: 700,
     price: 3000,
     priceDisplay: "$30",
+    priceLkr: 10000,
   },
   {
     id: "pack_150",
@@ -30,6 +34,7 @@ export const CREDIT_PACKAGES: CreditPackage[] = [
     credits: 1250,
     price: 5000,
     priceDisplay: "$50",
+    priceLkr: 16650,
   },
 ];
 

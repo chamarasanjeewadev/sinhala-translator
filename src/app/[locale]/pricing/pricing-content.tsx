@@ -9,6 +9,7 @@ import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { useLocale } from "@/lib/i18n/locale-context";
 import { localePath, t } from "@/lib/i18n/utils";
 import { createClient } from "@/lib/supabase/client";
+import { PAYHERE_ENABLED } from "@/lib/payhere-mode";
 import { toast } from "sonner";
 import { Check, ArrowRight } from "lucide-react";
 import Link from "next/link";
@@ -34,6 +35,23 @@ export function PricingContent({
   const [user, setUser] = useState<User | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const autoTriggered = useRef(false);
+  // $ → Stripe, Rs → PayHere. Only offered when PayHere is configured.
+  const [currency, setCurrency] = useState<"usd" | "lkr">("usd");
+  useEffect(() => {
+    if (!PAYHERE_ENABLED) return;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem("hv_currency");
+    } catch {}
+    const inLk = locale === "si" || Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Colombo";
+    setCurrency(saved === "usd" || saved === "lkr" ? saved : inLk ? "lkr" : "usd");
+  }, [locale]);
+  const chooseCurrency = (c: "usd" | "lkr") => {
+    setCurrency(c);
+    try {
+      localStorage.setItem("hv_currency", c); // survives signup, so ?buy= picks the same checkout
+    } catch {}
+  };
 
   useEffect(() => {
     const supabase = createClient();
@@ -60,7 +78,7 @@ export function PricingContent({
     const buy = searchParams.get("buy");
     if (buy && authLoaded && user && !autoTriggered.current) {
       autoTriggered.current = true;
-      handleBuy(buy);
+      startCheckout(buy);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoaded, user]);
@@ -141,6 +159,45 @@ export function PricingContent({
     }
   };
 
+  const startCheckout = (packageId: string) =>
+    currency === "lkr" && user && CREDIT_PACKAGES.find((p) => p.id === packageId)?.priceLkr
+      ? handlePayhere(packageId)
+      : handleBuy(packageId);
+
+  // PayHere checks the Referer, so post a real form from this page instead of redirecting.
+  const handlePayhere = async (packageId: string) => {
+    setLoadingId(packageId);
+    trackEvent("payhere_checkout", { package_id: packageId });
+    try {
+      const res = await fetch("/api/payhere/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ packageId, locale }),
+      });
+      const data: { action?: string; fields?: Record<string, string>; error?: string } = await res.json();
+      if (!data.action || !data.fields) {
+        toast.error(data.error || d.checkoutError, { duration: 12000 });
+        setLoadingId(null);
+        return;
+      }
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = data.action;
+      for (const [name, value] of Object.entries(data.fields)) {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = name;
+        input.value = value;
+        form.appendChild(input);
+      }
+      document.body.appendChild(form);
+      form.submit(); // keep the spinner: the page is navigating away
+    } catch {
+      toast.error(d.genericError);
+      setLoadingId(null);
+    }
+  };
+
   const BTN_PRIMARY =
     "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-ink px-3 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-ink-2 active:translate-y-px disabled:opacity-60";
   const BTN_SECONDARY =
@@ -163,8 +220,23 @@ export function PricingContent({
             {d.h1}
           </h1>
           <p className="hv-enter mt-4 text-lg leading-relaxed text-ink/70" style={{ ["--d" as string]: ".06s" }}>
-            {d.lead}
+            {currency === "lkr" ? d.leadLkr : d.lead}
           </p>
+          {PAYHERE_ENABLED && (
+            <div role="group" aria-label={d.currencyLabel} className="hv-enter mt-6 inline-flex rounded-lg border border-ink/15 bg-white p-1 text-sm font-semibold">
+              {(["lkr", "usd"] as const).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={currency === c}
+                  onClick={() => chooseCurrency(c)}
+                  className={`rounded-md px-4 py-2 transition-colors ${currency === c ? "bg-ink text-white" : "text-ink/70 hover:text-ink"}`}
+                >
+                  {c === "lkr" ? d.currencyLkr : d.currencyUsd}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── Packs ───────────────────────────────────────────────────── */}
@@ -174,7 +246,7 @@ export function PricingContent({
               <p className="text-sm font-semibold text-ink/65">{l.freeCardTitle}</p>
               <p className="mt-3 font-display text-4xl font-bold">{freeCredits}</p>
               <p className="text-sm text-ink/65">{l.credits}</p>
-              <p className="mt-4 text-sm font-semibold">$0</p>
+              <p className="mt-4 text-sm font-semibold">{currency === "lkr" ? "Rs 0" : "$0"}</p>
               <p className="text-sm text-ink/60">{l.freeCardNote}</p>
               <span className="min-h-6 flex-1" />
               <Link href={localePath("/signup", locale)} className={BTN_SECONDARY}>
@@ -185,6 +257,7 @@ export function PricingContent({
 
           {CREDIT_PACKAGES.map((pkg) => {
             const isLoading = loadingId === pkg.id;
+            const lkr = currency === "lkr" && !!pkg.priceLkr;
             return (
               <div
                 key={pkg.id}
@@ -199,13 +272,18 @@ export function PricingContent({
                 <p className="mt-3 font-display text-4xl font-bold">{pkg.credits}</p>
                 <p className="text-sm text-ink/65">{l.credits}</p>
                 <p className="mt-4 text-sm font-semibold">
-                  {pkg.priceDisplay} <span className="font-normal text-ink/55">· {d.oneTime}</span>
+                  {lkr ? `Rs ${pkg.priceLkr!.toLocaleString("en-US")}` : pkg.priceDisplay}{" "}
+                  <span className="font-normal text-ink/55">· {d.oneTime}</span>
                 </p>
-                <p className="text-sm text-ink/60">{fill(l.perCreditPrice, { price: (pkg.price / 100 / pkg.credits).toFixed(2) })}</p>
+                <p className="text-sm text-ink/60">
+                  {lkr
+                    ? fill(d.perCreditPriceLkr, { price: (pkg.priceLkr! / pkg.credits).toFixed(2) })
+                    : fill(l.perCreditPrice, { price: (pkg.price / 100 / pkg.credits).toFixed(2) })}
+                </p>
                 <span className="min-h-6 flex-1" />
                 <button
                   type="button"
-                  onClick={() => handleBuy(pkg.id)}
+                  onClick={() => startCheckout(pkg.id)}
                   disabled={isLoading || !authLoaded}
                   className={pkg.popular ? BTN_PRIMARY : BTN_SECONDARY}
                 >
@@ -217,7 +295,7 @@ export function PricingContent({
         </div>
 
         <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink/65">
-          {[...facts, d.promo].map((x: string) => (
+          {[...facts, ...(currency === "usd" ? [d.promo] : [])].map((x: string) => (
             <li key={x} className="flex items-center gap-2">
               <Check className="h-4 w-4 text-leaf" />
               {x.charAt(0).toUpperCase() + x.slice(1)}
