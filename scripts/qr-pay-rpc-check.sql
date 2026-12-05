@@ -1,5 +1,9 @@
 -- Self-check for claim_qr_payment / review_qr_claim. Runs inside begin … rollback,
 -- so it leaves nothing behind. Every guard is asserted; any failure aborts the run.
+-- WARNING: this runs against PRODUCTION. While it runs it holds ACCESS EXCLUSIVE locks on
+-- credit_transactions and purchases (the constraint swaps), blocking every credit spend and
+-- purchase, and it needs 0 'granted' QR claims site-wide (it asserts this first and aborts
+-- otherwise). Never run it under traffic or in CI.
 --   npx -y supabase@latest db query --remote=qzdoglwptecyjphnfsch --yes -f scripts/qr-pay-rpc-check.sql
 -- Success = the last result row says ALL QR ASSERTS PASSED, and afterwards
 --   select count(*) from auth.users where email like 'qrcheck-%@example.invalid'  returns 0.

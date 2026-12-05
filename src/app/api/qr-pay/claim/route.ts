@@ -28,6 +28,21 @@ export async function POST(request: Request) {
   if (!pkg?.priceLkr || !ref) return privateJson({ key: "qrBadReference" }, { status: 400 });
 
   const admin = createAdminClient();
+  // notifyOwner never throws, so a Telegram outage can't change the response.
+  const tellOwner = async (head: string) =>
+    notifyOwner(
+      `${head}\n` +
+        `Rs ${pkg.priceLkr} · ${pkg.name} (${pkg.credits} credits)\n` +
+        `Ref: ${ref}\n` +
+        `User: ${await userEmail(admin, user.id)}\n` +
+        `https://admin.helavoice.lk/qr-payments`
+    );
+  // The buyer has already paid by now, so a refusal must reach the owner (Sentry is off in prod).
+  const refuse = async (key: string, status: number) => {
+    await tellOwner(`⚠️ QR claim REFUSED (${key}) — buyer may have paid`);
+    return privateJson({ key }, { status });
+  };
+
   let rpc: { success: boolean; status?: string; error_code?: string };
   try {
     const { data, error } = await admin.rpc("claim_qr_payment", {
@@ -43,7 +58,7 @@ export async function POST(request: Request) {
     rpc = data;
   } catch (err) {
     reportError(err, { route: "qr-pay/claim", userId: user.id, packageId: pkg.id });
-    return privateJson({ key: "qrError" }, { status: 500 });
+    return refuse("qrError", 500);
   }
 
   const { http, key } = claimOutcome(rpc);
@@ -51,15 +66,10 @@ export async function POST(request: Request) {
     // e.g. profile_not_found: nothing was claimed, but the owner should see it.
     reportError(new Error(`claim_qr_payment: ${rpc.error_code}`), { route: "qr-pay/claim", userId: user.id, packageId: pkg.id });
   }
-  if (http >= 300) return privateJson({ key }, { status: http });
+  if (http >= 300) return refuse(key, http);
 
-  // notifyOwner never throws, so a Telegram outage can't fail a claim that went through.
-  await notifyOwner(
-    `💳 QR payment ${rpc.status === "granted" ? "— credits ADDED, please check" : "— WAITING for your approval"}\n` +
-      `Rs ${pkg.priceLkr} · ${pkg.name} (${pkg.credits} credits)\n` +
-      `Ref: ${ref}\n` +
-      `User: ${await userEmail(admin, user.id)}\n` +
-      `https://admin.helavoice.lk/qr-payments`
+  await tellOwner(
+    `💳 QR payment ${rpc.status === "granted" ? "— credits ADDED, please check" : "— WAITING for your approval"}`
   );
   return privateJson({ status: rpc.status, key }, { status: http });
 }

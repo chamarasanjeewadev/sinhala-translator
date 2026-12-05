@@ -22,8 +22,11 @@ test.describe("outside Sri Lanka", () => {
     await page.goto("/pricing");
     await rupees(page);
     await expect(scanPay(page, "Rs 1,700")).toBeEnabled();
+    // As if rupees came from the timezone default, not the switch: Scan & pay must save it itself.
+    await page.evaluate(() => localStorage.removeItem("hv_currency"));
     await scanPay(page, "Rs 1,700").click();
     await expect(page).toHaveURL(/\/signup\?package=pack_10$/);
+    expect(await page.evaluate(() => localStorage.getItem("hv_currency"))).toBe("lkr");
   });
 });
 

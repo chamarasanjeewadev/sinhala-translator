@@ -176,7 +176,10 @@ export function PricingContent({
   };
 
   const openQr = (pkg: CreditPackage) => {
-    if (!user) return handleBuy(pkg.id); // signup first, then ?buy= reopens this
+    if (!user) {
+      chooseCurrency("lkr"); // so the buyer comes back from signup in rupees, whatever their timezone
+      return handleBuy(pkg.id); // signup first, then ?buy= reopens this
+    }
     trackEvent("qr_pay_open", { package_id: pkg.id });
     setQrPkg(pkg);
   };

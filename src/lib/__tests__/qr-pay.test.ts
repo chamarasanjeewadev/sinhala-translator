@@ -103,6 +103,7 @@ describe("POST /api/qr-pay/claim", () => {
     expect(await res.json()).toEqual({ key: "qrTooMany" });
     expect(checkRateLimit).toHaveBeenCalledWith(`qrpay:${USER.id}`, "TRANSLATE_RATE_LIMITER");
     expect(rpc).not.toHaveBeenCalled();
+    expect(notifyOwner).not.toHaveBeenCalled(); // spam risk: no alert before a claim is attempted
   });
 
   it.each([
@@ -118,6 +119,7 @@ describe("POST /api/qr-pay/claim", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ key: "qrBadReference" });
     expect(rpc).not.toHaveBeenCalled();
+    expect(notifyOwner).not.toHaveBeenCalled();
   });
 
   it("claims with the server's pack values and the normalized reference, then alerts the owner", async () => {
@@ -152,13 +154,40 @@ describe("POST /api/qr-pay/claim", () => {
     expect(notifyOwner).toHaveBeenCalledWith(expect.stringContaining("— WAITING for your approval\nRs 6700 · Popular"));
   });
 
-  it("passes a refused claim through without alerting", async () => {
-    rpc.mockResolvedValue({ data: { success: false, error_code: "duplicate_reference" }, error: null });
+  // The buyer has already paid, so every refusal reaches the owner.
+  const refused = (key: string) =>
+    `⚠️ QR claim REFUSED (${key}) — buyer may have paid\nRs 1700 · Starter (60 credits)\nRef: FT24120098\n` +
+    "User: profile@example.com\nhttps://admin.helavoice.lk/qr-payments";
+
+  it.each([
+    ["duplicate_reference", 409, "qrDuplicate"],
+    ["unchecked_claim", 409, "qrUnchecked"],
+    ["blocked", 403, "qrBlocked"],
+  ])("passes a refused claim (%s) through and alerts the owner", async (error_code, status, key) => {
+    rpc.mockResolvedValue({ data: { success: false, error_code }, error: null });
     const POST = await load();
     const res = await POST(claim({ packageId: "pack_10", reference: "FT24120098" }));
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ key: "qrDuplicate" });
-    expect(notifyOwner).not.toHaveBeenCalled();
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ key });
+    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith(refused(key));
+  });
+
+  it("a failing Telegram send doesn't change a refusal's response", async () => {
+    const real = await vi.importActual<typeof import("@/lib/telegram")>("@/lib/telegram");
+    notifyOwner.mockImplementation(real.notifyOwner);
+    vi.stubEnv("TELEGRAM_BOT_TOKEN", "x");
+    vi.stubEnv("TELEGRAM_CHAT_ID", "1");
+    const fetchFail = vi.fn().mockRejectedValue(new Error("telegram down"));
+    vi.stubGlobal("fetch", fetchFail);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    rpc.mockResolvedValue({ data: { success: false, error_code: "blocked" }, error: null });
+    const POST = await load();
+    const res = await POST(claim({ packageId: "pack_10", reference: "FT24120098" }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ key: "qrBlocked" });
+    expect(fetchFail).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+    quiet.mockRestore();
   });
 
   it.each([
@@ -172,6 +201,6 @@ describe("POST /api/qr-pay/claim", () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ key: "qrError" });
     expect(reportError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ route: "qr-pay/claim", userId: USER.id }));
-    expect(notifyOwner).not.toHaveBeenCalled();
+    expect(notifyOwner).toHaveBeenCalledExactlyOnceWith(refused("qrError"));
   });
 });
