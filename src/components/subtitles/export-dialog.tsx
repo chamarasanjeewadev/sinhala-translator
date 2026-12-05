@@ -12,7 +12,7 @@ import {
   type CueGrouping,
 } from "@/lib/subtitle-format";
 import { unicodeToFmAbhaya } from "@/lib/sinhala-legacy";
-import { getVideoCapabilities } from "@/lib/video-support";
+import { exportErrorKind, getVideoCapabilities } from "@/lib/video-support";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { trackEvent } from "@/lib/analytics";
 import { errorText } from "@/lib/problem-events";
@@ -96,7 +96,8 @@ export function ExportDialog({
       } else {
         console.error("MP4 export failed:", err);
         trackEvent("subtitles_export_failed", { format: "mp4", message: errorText(err) });
-        toast.error(d.exportFailed);
+        const kind = exportErrorKind(err);
+        toast.error(kind === "unreadable" ? d.exportFileUnreadable : kind === "decode" ? d.exportCannotDecode : d.exportFailed);
       }
     } finally {
       setExporting(false);
