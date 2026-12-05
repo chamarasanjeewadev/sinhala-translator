@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CREDIT_PACKAGES } from "../constants";
+import { INSTANT_QR_PACKS, QR_IMAGES, claimOutcome, normalizeReference } from "../qr-pay";
+
+describe("qr-pay helpers", () => {
+  it("normalizes a bank reference and rejects anything that isn't one", () => {
+    expect(normalizeReference(" ft 2412-0098 ")).toBe("FT2412-0098");
+    expect(normalizeReference("abc")).toBeNull();
+    expect(normalizeReference("A".repeat(31))).toBeNull();
+    expect(normalizeReference("A".repeat(30))).toBe("A".repeat(30));
+    expect(normalizeReference("<script>")).toBeNull();
+    expect(normalizeReference("123/456/7")).toBe("123/456/7");
+  });
+
+  it("maps every claim_qr_payment result to an HTTP code and a pricing.qr* key", () => {
+    expect(claimOutcome({ success: true, status: "granted" })).toEqual({ http: 200, key: "qrGranted" });
+    expect(claimOutcome({ success: true, status: "pending" })).toEqual({ http: 202, key: "qrPending" });
+    expect(claimOutcome({ success: false, error_code: "duplicate_reference" })).toEqual({ http: 409, key: "qrDuplicate" });
+    expect(claimOutcome({ success: false, error_code: "unchecked_claim" })).toEqual({ http: 409, key: "qrUnchecked" });
+    expect(claimOutcome({ success: false, error_code: "blocked" })).toEqual({ http: 403, key: "qrBlocked" });
+    expect(claimOutcome({ success: false, error_code: "profile_not_found" })).toEqual({ http: 500, key: "qrError" });
+    expect(claimOutcome({ success: false })).toEqual({ http: 500, key: "qrError" });
+    // A failure can never read as a grant, and vice versa.
+    expect(claimOutcome({ success: false, error_code: "granted" })).toEqual({ http: 500, key: "qrError" });
+    expect(claimOutcome({ success: true, status: "blocked" })).toEqual({ http: 500, key: "qrError" });
+  });
+
+  // Each PNG is a fixed-amount QR: a price change without a new QR must fail here.
+  it("has the QR for the right amount for every rupee-priced pack", () => {
+    const priced = CREDIT_PACKAGES.filter((p) => p.priceLkr);
+    expect(priced.length).toBe(5);
+    for (const p of priced) expect(QR_IMAGES[p.id]).toBe(`/pay-qr/rs${p.priceLkr}.png`);
+  });
+
+  it("credits only the two small packs instantly", () => {
+    expect([...INSTANT_QR_PACKS].sort()).toEqual(["pack_10", "pack_mini"]);
+  });
+});
+
+describe("POST /api/qr-pay/claim", () => {
+  const USER = { id: "0b6c1f2e-3a4d-4e5f-8a9b-0c1d2e3f4a5b", email: "buyer@example.com" };
+  const getUser = vi.fn();
+  const createClientFromRequest = vi.fn();
+  const rpc = vi.fn();
+  const notifyOwner = vi.fn();
+  const reportError = vi.fn();
+  const checkRateLimit = vi.fn();
+
+  // QR_PAY_ENABLED is read when the module loads, so each test imports the route fresh.
+  async function load(flag = "on") {
+    vi.resetModules();
+    vi.stubEnv("NEXT_PUBLIC_QR_PAY", flag);
+    vi.doMock("@/lib/supabase/request", () => ({ createClientFromRequest }));
+    vi.doMock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc }) }));
+    vi.doMock("@/lib/telegram", () => ({ notifyOwner, userEmail: async () => "profile@example.com" }));
+    vi.doMock("@/lib/report-error", () => ({ reportError }));
+    vi.doMock("@/lib/rate-limit", () => ({ checkRateLimit }));
+    return (await import("@/app/api/qr-pay/claim/route")).POST;
+  }
+
+  const claim = (body: unknown) =>
+    new Request("http://x/api/qr-pay/claim", {
+      method: "POST",
+      headers: { Authorization: "Bearer jwt" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+
+  beforeEach(() => {
+    getUser.mockReset().mockResolvedValue({ data: { user: USER } });
+    createClientFromRequest.mockReset().mockResolvedValue({ supabase: { auth: { getUser } }, bearerToken: "jwt" });
+    rpc.mockReset().mockResolvedValue({ data: { success: true, status: "granted", claim_id: "c1" }, error: null });
+    notifyOwner.mockReset();
+    reportError.mockReset();
+    checkRateLimit.mockReset().mockResolvedValue(true);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each(["", "off", "true", "ON"])("404s before auth when the flag is %j", async (flag) => {
+    const POST = await load(flag);
+    const res = await POST(claim({ packageId: "pack_10", reference: "FT24120098" }));
+    expect(res.status).toBe(404);
+    expect(createClientFromRequest).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("401s a signed-out caller", async () => {
+    getUser.mockResolvedValue({ data: { user: null } });
+    const POST = await load();
+    const res = await POST(claim({ packageId: "pack_10", reference: "FT24120098" }));
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ key: "qrSignIn" });
+    expect(getUser).toHaveBeenCalledWith("jwt");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("429s when the per-user limit trips", async () => {
+    checkRateLimit.mockResolvedValue(false);
+    const POST = await load();
+    const res = await POST(claim({ packageId: "pack_10", reference: "FT24120098" }));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ key: "qrTooMany" });
+    expect(checkRateLimit).toHaveBeenCalledWith(`qrpay:${USER.id}`, "TRANSLATE_RATE_LIMITER");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an unknown pack", { packageId: "pack_free", reference: "FT24120098" }],
+    ["a bad reference", { packageId: "pack_10", reference: "<script>" }],
+    ["a non-string reference", { packageId: "pack_10", reference: 24120098 }],
+    ["a missing reference", { packageId: "pack_10" }],
+    ["a null body", "null"],
+    ["a non-JSON body", "pack_10"],
+  ])("400s %s without claiming", async (_, body) => {
+    const POST = await load();
+    const res = await POST(claim(body));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ key: "qrBadReference" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("claims with the server's pack values and the normalized reference, then alerts the owner", async () => {
+    const POST = await load();
+    const res = await POST(
+      claim({ packageId: "pack_10", reference: " ft 2412-0098 ", credits: 9999, amountLkr: 1, packageName: "Hacked" })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "granted", key: "qrGranted" });
+    expect(rpc).toHaveBeenCalledWith("claim_qr_payment", {
+      p_user_id: USER.id,
+      p_package_id: "pack_10",
+      p_package_name: "Starter",
+      p_credits: 60,
+      p_amount_lkr: 1700,
+      p_reference: "FT2412-0098",
+      p_instant: true,
+    });
+    expect(notifyOwner).toHaveBeenCalledWith(
+      "💳 QR payment — credits ADDED, please check\nRs 1700 · Starter (60 credits)\nRef: FT2412-0098\n" +
+        "User: profile@example.com\nhttps://admin.helavoice.lk/qr-payments"
+    );
+  });
+
+  it("sends big packs for approval", async () => {
+    rpc.mockResolvedValue({ data: { success: true, status: "pending", claim_id: "c2" }, error: null });
+    const POST = await load();
+    const res = await POST(claim({ packageId: "pack_50", reference: "FT24120099" }));
+    expect(res.status).toBe(202);
+    expect(await res.json()).toEqual({ status: "pending", key: "qrPending" });
+    expect(rpc).toHaveBeenCalledWith("claim_qr_payment", expect.objectContaining({ p_credits: 300, p_instant: false }));
+    expect(notifyOwner).toHaveBeenCalledWith(expect.stringContaining("— WAITING for your approval\nRs 6700 · Popular"));
+  });
+
+  it("passes a refused claim through without alerting", async () => {
+    rpc.mockResolvedValue({ data: { success: false, error_code: "duplicate_reference" }, error: null });
+    const POST = await load();
+    const res = await POST(claim({ packageId: "pack_10", reference: "FT24120098" }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ key: "qrDuplicate" });
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["returns an error", () => rpc.mockResolvedValue({ data: null, error: { message: "boom" } })],
+    ["throws", () => rpc.mockRejectedValue(new Error("fetch failed"))],
+    ["reports profile_not_found", () => rpc.mockResolvedValue({ data: { success: false, error_code: "profile_not_found" }, error: null })],
+  ])("500s qrError and reports when the RPC %s", async (_, arrange) => {
+    arrange();
+    const POST = await load();
+    const res = await POST(claim({ packageId: "pack_10", reference: "FT24120098" }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ key: "qrError" });
+    expect(reportError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ route: "qr-pay/claim", userId: USER.id }));
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+});

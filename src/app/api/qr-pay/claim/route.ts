@@ -1,0 +1,65 @@
+import { privateJson } from "@/lib/api-response";
+import { CREDIT_PACKAGES } from "@/lib/constants";
+import { INSTANT_QR_PACKS, QR_PAY_ENABLED, claimOutcome, normalizeReference } from "@/lib/qr-pay";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { reportError } from "@/lib/report-error";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClientFromRequest } from "@/lib/supabase/request";
+import { notifyOwner, userEmail } from "@/lib/telegram";
+
+// A buyer who paid a bank QR claims the pack with the reference from their bank app.
+// Every response carries a pricing.qr* key for the dialog (except the flag-off 404).
+export async function POST(request: Request) {
+  // Flag off (NEXT_PUBLIC_QR_PAY): the route doesn't exist as far as callers can tell.
+  if (!QR_PAY_ENABLED) return privateJson({ error: "Not found" }, { status: 404 });
+  const { supabase, bearerToken } = await createClientFromRequest(request);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser(bearerToken);
+  if (!user) return privateJson({ key: "qrSignIn" }, { status: 401 });
+  if (!(await checkRateLimit(`qrpay:${user.id}`, "TRANSLATE_RATE_LIMITER"))) {
+    return privateJson({ key: "qrTooMany" }, { status: 429 });
+  }
+
+  const body = (await request.json().catch(() => null)) as { packageId?: unknown; reference?: unknown } | null;
+  // Credits, amount and name come from our pack list only: the RPC trusts whatever it is given.
+  const pkg = CREDIT_PACKAGES.find((p) => p.id === body?.packageId);
+  const ref = typeof body?.reference === "string" ? normalizeReference(body.reference) : null;
+  if (!pkg?.priceLkr || !ref) return privateJson({ key: "qrBadReference" }, { status: 400 });
+
+  const admin = createAdminClient();
+  let rpc: { success: boolean; status?: string; error_code?: string };
+  try {
+    const { data, error } = await admin.rpc("claim_qr_payment", {
+      p_user_id: user.id,
+      p_package_id: pkg.id,
+      p_package_name: pkg.name,
+      p_credits: pkg.credits,
+      p_amount_lkr: pkg.priceLkr,
+      p_reference: ref,
+      p_instant: INSTANT_QR_PACKS.has(pkg.id),
+    });
+    if (error || !data) throw error ?? new Error("claim_qr_payment returned no data");
+    rpc = data;
+  } catch (err) {
+    reportError(err, { route: "qr-pay/claim", userId: user.id, packageId: pkg.id });
+    return privateJson({ key: "qrError" }, { status: 500 });
+  }
+
+  const { http, key } = claimOutcome(rpc);
+  if (http === 500) {
+    // e.g. profile_not_found: nothing was claimed, but the owner should see it.
+    reportError(new Error(`claim_qr_payment: ${rpc.error_code}`), { route: "qr-pay/claim", userId: user.id, packageId: pkg.id });
+  }
+  if (http >= 300) return privateJson({ key }, { status: http });
+
+  // notifyOwner never throws, so a Telegram outage can't fail a claim that went through.
+  await notifyOwner(
+    `💳 QR payment ${rpc.status === "granted" ? "— credits ADDED, please check" : "— WAITING for your approval"}\n` +
+      `Rs ${pkg.priceLkr} · ${pkg.name} (${pkg.credits} credits)\n` +
+      `Ref: ${ref}\n` +
+      `User: ${await userEmail(admin, user.id)}\n` +
+      `https://admin.helavoice.lk/qr-payments`
+  );
+  return privateJson({ status: rpc.status, key }, { status: http });
+}
