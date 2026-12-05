@@ -20,9 +20,17 @@ for (const [path, dict] of [
     await expect(page.getByText("$0", { exact: true })).toBeVisible();
     await expect(page.getByText(/\bRs [\d,]+/)).toHaveCount(0);
     await expect(page.getByText(dict.pricing.promo)).toBeVisible();
+    // QR pay is off here too (NEXT_PUBLIC_QR_PAY=off): no Scan & pay, no Christmas band.
+    await expect(page.getByRole("button", { name: new RegExp(`^${dict.pricing.qrScanPay}`) })).toHaveCount(0);
+    await expect(page.getByText(dict.pricing.christmasBand)).toHaveCount(0);
     expectNoConsoleErrors();
   });
 }
+
+test("QR pay claim route 404s", async ({ request }) => {
+  const res = await request.post("/api/qr-pay/claim", { data: { packageId: "pack_10", reference: "FT2612051234" } });
+  expect(res.status()).toBe(404);
+});
 
 test("PayHere routes 404, before any auth check", async ({ request }) => {
   const checkout = await request.post("/api/payhere/checkout", { data: { packageId: "pack_10" } });

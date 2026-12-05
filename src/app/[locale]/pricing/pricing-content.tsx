@@ -10,12 +10,22 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { localePath, t } from "@/lib/i18n/utils";
 import { createClient } from "@/lib/supabase/client";
 import { PAYHERE_ENABLED } from "@/lib/payhere-mode";
+import { QR_IMAGES, QR_PAY_ENABLED } from "@/lib/qr-pay";
+import { isChristmasSeason } from "@/lib/festive";
+import type { CreditPackage } from "@/lib/types";
+import { QrPayDialog } from "./qr-pay-dialog";
 import { toast } from "sonner";
 import { Check, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { ToolCostTable } from "@/components/tool-cost-table";
 import { CHUNK_MINUTES } from "@/components/tool-catalog";
 import type { User } from "@supabase/supabase-js";
+
+export const BTN_PRIMARY =
+  "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-ink px-3 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-ink-2 active:translate-y-px disabled:opacity-60";
+export const BTN_SECONDARY =
+  "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-ink/15 bg-white px-3 text-sm font-semibold text-ink transition-[border-color,transform] hover:border-ink/35 active:translate-y-px disabled:opacity-60";
+export const lkrPrice = (lkr: number) => `Rs ${lkr.toLocaleString("en-US")}`;
 
 export function PricingContent({
   freeTier,
@@ -35,10 +45,16 @@ export function PricingContent({
   const [user, setUser] = useState<User | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const autoTriggered = useRef(false);
-  // $ → Stripe, Rs → PayHere. Only offered when PayHere is configured.
+  // $ → Stripe, Rs → bank QR and/or PayHere. Only offered when one of them is on.
   const [currency, setCurrency] = useState<"usd" | "lkr">("usd");
+  const [qrPkg, setQrPkg] = useState<CreditPackage | null>(null);
+  // Set after mount: the server's date could differ from the visitor's and break hydration.
+  const [festive, setFestive] = useState(false);
   useEffect(() => {
-    if (!PAYHERE_ENABLED) return;
+    if (QR_PAY_ENABLED) setFestive(isChristmasSeason(new Date()));
+  }, []);
+  useEffect(() => {
+    if (!PAYHERE_ENABLED && !QR_PAY_ENABLED) return;
     let saved: string | null = null;
     try {
       saved = localStorage.getItem("hv_currency");
@@ -159,10 +175,21 @@ export function PricingContent({
     }
   };
 
-  const startCheckout = (packageId: string) =>
-    currency === "lkr" && user && CREDIT_PACKAGES.find((p) => p.id === packageId)?.priceLkr
-      ? handlePayhere(packageId)
-      : handleBuy(packageId);
+  const openQr = (pkg: CreditPackage) => {
+    if (!user) return handleBuy(pkg.id); // signup first, then ?buy= reopens this
+    trackEvent("qr_pay_open", { package_id: pkg.id });
+    setQrPkg(pkg);
+  };
+  const qrFor = (pkg?: CreditPackage) => QR_PAY_ENABLED && !!pkg?.priceLkr && !!QR_IMAGES[pkg.id];
+
+  const startCheckout = (packageId: string) => {
+    const pkg = CREDIT_PACKAGES.find((p) => p.id === packageId);
+    if (currency === "lkr" && user && pkg?.priceLkr) {
+      if (qrFor(pkg)) return openQr(pkg!);
+      if (PAYHERE_ENABLED) return handlePayhere(packageId);
+    }
+    return handleBuy(packageId);
+  };
 
   // PayHere checks the Referer, so post a real form from this page instead of redirecting.
   const handlePayhere = async (packageId: string) => {
@@ -198,10 +225,6 @@ export function PricingContent({
     }
   };
 
-  const BTN_PRIMARY =
-    "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-ink px-3 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-ink-2 active:translate-y-px disabled:opacity-60";
-  const BTN_SECONDARY =
-    "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-ink/15 bg-white px-3 text-sm font-semibold text-ink transition-[border-color,transform] hover:border-ink/35 active:translate-y-px disabled:opacity-60";
   const l = dict.landing;
   const fill = (s: string, vars: Record<string, string | number>) => t(s, vars);
   const faq = [
@@ -222,7 +245,7 @@ export function PricingContent({
           <p className="hv-enter mt-4 text-lg leading-relaxed text-ink/70" style={{ ["--d" as string]: ".06s" }}>
             {currency === "lkr" ? d.leadLkr : d.lead}
           </p>
-          {PAYHERE_ENABLED && (
+          {(PAYHERE_ENABLED || QR_PAY_ENABLED) && (
             <div role="group" aria-label={d.currencyLabel} className="hv-enter mt-6 inline-flex rounded-lg border border-ink/15 bg-white p-1 text-sm font-semibold">
               {(["lkr", "usd"] as const).map((c) => (
                 <button
@@ -238,6 +261,12 @@ export function PricingContent({
             </div>
           )}
         </div>
+
+        {festive && (
+          <p className="hv-enter mb-4 rounded-xl border border-ember/20 bg-[linear-gradient(90deg,color-mix(in_oklab,var(--color-ember)_8%,white),var(--color-mint))] px-4 py-3 text-center text-[15px] font-semibold">
+            {d.christmasBand}
+          </p>
+        )}
 
         {/* ── Packs ───────────────────────────────────────────────────── */}
         <div className="hv-enter grid gap-4 sm:grid-cols-2 lg:grid-cols-3" style={{ ["--d" as string]: ".12s" }}>
@@ -258,9 +287,12 @@ export function PricingContent({
           {CREDIT_PACKAGES.map((pkg) => {
             const isLoading = loadingId === pkg.id;
             const lkr = currency === "lkr" && !!pkg.priceLkr;
+            const qr = lkr && qrFor(pkg);
             return (
               <div
                 key={pkg.id}
+                role="group"
+                aria-label={pkg.name}
                 className={`flex flex-col rounded-2xl bg-white p-6 ${pkg.popular ? "border-2 border-ink" : "border border-ink/10"}`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -272,7 +304,7 @@ export function PricingContent({
                 <p className="mt-3 font-display text-4xl font-bold">{pkg.credits}</p>
                 <p className="text-sm text-ink/65">{l.credits}</p>
                 <p className="mt-4 text-sm font-semibold">
-                  {lkr ? `Rs ${pkg.priceLkr!.toLocaleString("en-US")}` : pkg.priceDisplay}{" "}
+                  {lkr ? lkrPrice(pkg.priceLkr!) : pkg.priceDisplay}{" "}
                   <span className="font-normal text-ink/55">· {d.oneTime}</span>
                 </p>
                 <p className="text-sm text-ink/60">
@@ -281,14 +313,39 @@ export function PricingContent({
                     : fill(l.perCreditPrice, { price: (pkg.price / 100 / pkg.credits).toFixed(2) })}
                 </p>
                 <span className="min-h-6 flex-1" />
-                <button
-                  type="button"
-                  onClick={() => startCheckout(pkg.id)}
-                  disabled={isLoading || !authLoaded}
-                  className={pkg.popular ? BTN_PRIMARY : BTN_SECONDARY}
-                >
-                  {isLoading ? d.redirecting : fill(l.buyPack, { count: pkg.credits })}
-                </button>
+                {qr ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openQr(pkg)}
+                      disabled={!authLoaded}
+                      aria-label={fill(d.qrTitle, { price: lkrPrice(pkg.priceLkr!) })}
+                      className={pkg.popular ? BTN_PRIMARY : BTN_SECONDARY}
+                    >
+                      {d.qrScanPay}
+                      {festive && <span aria-hidden="true">🎄</span>}
+                    </button>
+                    {PAYHERE_ENABLED && (
+                      <button
+                        type="button"
+                        onClick={() => (user ? handlePayhere(pkg.id) : handleBuy(pkg.id))}
+                        disabled={isLoading || !authLoaded}
+                        className="mt-2 self-center rounded px-2 py-1 text-sm font-medium text-ink/65 underline underline-offset-4 hover:text-ink disabled:opacity-60"
+                      >
+                        {isLoading ? d.redirecting : d.qrOrCard}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => startCheckout(pkg.id)}
+                    disabled={isLoading || !authLoaded}
+                    className={pkg.popular ? BTN_PRIMARY : BTN_SECONDARY}
+                  >
+                    {isLoading ? d.redirecting : fill(l.buyPack, { count: pkg.credits })}
+                  </button>
+                )}
               </div>
             );
           })}
@@ -323,6 +380,17 @@ export function PricingContent({
             {d.lkrButton}
           </a>
         </div>
+
+        {qrPkg && (
+          <QrPayDialog
+            key={qrPkg.id}
+            pkg={qrPkg}
+            open
+            onOpenChange={(o) => !o && setQrPkg(null)}
+            onDone={(status) => trackEvent("qr_pay_claim", { package_id: qrPkg.id, status })}
+            festive={festive}
+          />
+        )}
 
         {/* ── Which tools are free and which use credits ───────────────── */}
         <section id="tools" className="mt-20 scroll-mt-20">
