@@ -3,9 +3,11 @@
 -- One transaction: the claim row lock stops a second refund (another click, Telegram, a
 -- retry after a lost reply), and a failed grant leaves the claim open with nothing changed.
 -- Any admin_grant naming the claim id (e.g. a manual grant from the user page) counts as
--- its refund. The caller builds the description, which must name the claim id: the
--- Telegram path prefixes it so its 24h cap can match it. Service role only. Idempotent.
-create or replace function public.refund_credit_claim(p_claim_id uuid, p_amount integer, p_description text)
+-- its refund. The caller builds the description, which must name the claim id. The
+-- Telegram tool passes p_cap: its grant then counts toward the Telegram 24h cap
+-- (supabase-migration-2026-12-telegram-grant-cap.sql). Service role only. Idempotent.
+drop function if exists public.refund_credit_claim(uuid, integer, text);
+create or replace function public.refund_credit_claim(p_claim_id uuid, p_amount integer, p_description text, p_cap integer default null)
 returns jsonb
 language plpgsql
 security definer
@@ -21,6 +23,10 @@ begin
     raise exception 'Amount must be a whole number of at least 1';
   end if;
 
+  -- A capped (Telegram) refund takes the cap lock before any row lock: see telegram_grant_cap_check.
+  if p_cap is not null then
+    perform pg_advisory_xact_lock(hashtext('telegram_grant_cap'));
+  end if;
   select user_id, status into v_user_id, v_status
   from public.credit_claims
   where id = p_claim_id
@@ -50,6 +56,9 @@ begin
     return jsonb_build_object('already_granted', v_prior);
   end if;
 
+  if p_cap is not null then
+    perform public.telegram_grant_cap_check(p_amount, p_cap, p_description);
+  end if;
   v_grant := public.admin_grant_credits(v_user_id, p_amount, p_description);
   -- admin_grant_credits reports failure instead of raising; raise so the claim stays open.
   if not coalesce((v_grant ->> 'success')::boolean, false) then
@@ -59,5 +68,5 @@ begin
   return jsonb_build_object('granted', p_amount, 'new_balance', (v_grant ->> 'new_balance')::integer);
 end;
 $$;
-revoke all on function public.refund_credit_claim(uuid, integer, text) from public, anon, authenticated;
-grant execute on function public.refund_credit_claim(uuid, integer, text) to service_role;
+revoke all on function public.refund_credit_claim(uuid, integer, text, integer) from public, anon, authenticated;
+grant execute on function public.refund_credit_claim(uuid, integer, text, integer) to service_role;
