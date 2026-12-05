@@ -71,7 +71,6 @@ export function WhatsAppWidget() {
             <p className="rounded-xl rounded-tl-none bg-white px-3 py-2 text-sm leading-relaxed text-ink shadow-sm">
               {d.popupBody}
             </p>
-            <p className="text-xs text-muted-ink">{d.messagesOnly}</p>
             <a
               href={whatsappLink(d.prefill)}
               target="_blank"

@@ -999,13 +999,12 @@
     "buttonLabel": "Chat with HelaVoice on WhatsApp",
     "popupTitle": "HelaVoice Support",
     "popupBody": "Hi! 👋 Have a question about transcription, subtitles, credits or payments? Message us on WhatsApp and we will help you.",
-    "messagesOnly": "WhatsApp messages only — this number does not take phone calls.",
     "startChat": "Chat on WhatsApp",
     "close": "Close",
     "prefill": "Hi HelaVoice, I need help with ",
-    "footerLabel": "WhatsApp (messages only):",
+    "footerLabel": "Phone / WhatsApp:",
     "supportTitle": "Chat with us on WhatsApp",
-    "supportBody": "The fastest way to reach us. Send a WhatsApp message to {number} — messages only, no phone calls.",
+    "supportBody": "The fastest way to reach us. Send a WhatsApp message to {number}.",
     "pricingQuestion": "or WhatsApp"
   },
   "translatorTool": {
