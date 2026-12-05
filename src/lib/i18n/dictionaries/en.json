@@ -527,7 +527,8 @@
     "claimSent": "We received your claim. If it is justified, the credits come back to your account and show up in this history.",
     "claimTooShort": "Please tell us a little more about what happened.",
     "claimFailed": "We couldn't send your claim. Please try again.",
-    "claimLimit": "You have sent several claims today. We will look at those first."
+    "claimLimit": "You have sent several claims today. We will look at those first.",
+    "claimBlocked": "This account is suspended, so it can't send claims here. Please email hi@helavoice.lk."
   },
   "languageSwitcher": {
     "en": "EN",

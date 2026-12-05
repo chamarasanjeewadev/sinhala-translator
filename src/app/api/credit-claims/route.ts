@@ -37,9 +37,17 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
 
-  const { data: profile } = await admin.from("profiles").select("is_blocked").eq("id", user.id).single();
-  if (profile?.is_blocked) {
-    return privateJson({ error: "Account suspended" }, { status: 403 });
+  const { data: profile, error: profileError } = await admin
+    .from("profiles")
+    .select("is_blocked")
+    .eq("id", user.id)
+    .single();
+  if (profileError) {
+    console.error("credit claim profile lookup failed:", profileError);
+    return privateJson({ error: "Failed to send claim" }, { status: 500 });
+  }
+  if (profile.is_blocked) {
+    return privateJson({ error: "Account suspended", code: "ACCOUNT_BLOCKED" }, { status: 403 });
   }
 
   // The history page groups a chunked job into one entry whose id is its first row;

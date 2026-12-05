@@ -8,6 +8,7 @@ import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { t } from "@/lib/i18n/utils";
 import {
   formatColomboTime,
+  dropCutOffJobs,
   groupCreditHistory,
   type CreditEntry,
   type CreditTransaction,
@@ -24,8 +25,8 @@ const amountText = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 export function CreditsContent({ credits, rows, truncated }: CreditsContentProps) {
   const d = useDictionary().credits;
   const grouped = groupCreditHistory(rows);
-  // At the row limit the oldest job may be cut in half; leave it out rather than show a wrong total.
-  const entries = truncated ? grouped.slice(0, -1) : grouped;
+  // At the row limit jobs that started earlier are cut in half; leave them out rather than show a wrong total.
+  const entries = truncated ? dropCutOffJobs(grouped) : grouped;
   const label = (type: string): string => d.types[type] ?? d.types.other;
 
   const [formOpen, setFormOpen] = useState(false);
@@ -71,7 +72,13 @@ export function CreditsContent({ credits, rows, truncated }: CreditsContentProps
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { code?: string };
-        setError(data.code === "CLAIM_LIMIT" ? d.claimLimit : d.claimFailed);
+        setError(
+          data.code === "CLAIM_LIMIT"
+            ? d.claimLimit
+            : data.code === "ACCOUNT_BLOCKED"
+              ? d.claimBlocked
+              : d.claimFailed
+        );
         return;
       }
       setSent(true);

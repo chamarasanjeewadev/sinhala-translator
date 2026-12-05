@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  dropCutOffJobs,
   formatColomboTime,
   groupCreditHistory,
   type CreditTransaction,
@@ -112,6 +113,28 @@ describe("groupCreditHistory", () => {
 
   it("returns nothing for an empty ledger", () => {
     expect(groupCreditHistory([])).toEqual([]);
+  });
+});
+
+describe("dropCutOffJobs", () => {
+  it("drops every job that started before the cut, keeps repeats and whole jobs", () => {
+    const entries = dropCutOffJobs(
+      groupCreditHistory(
+        ledger(
+          ["subtitles", -4, "Subtitles chunk 3/5"],
+          ["transcription", -1, "Transcription chunk 2/3"],
+          ["subtitles", -2, "Subtitles chunk 4/5"],
+          ["purchase", 60, "Purchased 60 credits"],
+          ["subtitles", -2, "Subtitles chunk 4/5"],
+          ["transcription", -1, "Transcription chunk 1/2"]
+        )
+      )
+    );
+    expect(entries.map((e) => [e.description, e.parts])).toEqual([
+      ["Transcription chunk 1/2", 1],
+      ["Subtitles chunk 4/5", 1],
+      ["Purchased 60 credits", 1],
+    ]);
   });
 });
 

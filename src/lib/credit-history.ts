@@ -34,6 +34,8 @@ const CHUNK_RE = /chunk (\d+)\/(\d+)$/;
 export function groupCreditHistory(rows: CreditTransaction[]): CreditEntry[] {
   const entries: CreditEntry[] = [];
   // Latest entry per "type|total" and the chunk index it ended on.
+  // shortcut: two same-type, same-length jobs run at once (two tabs) mix their chunks
+  // between lines (the sum stays right); key on a run id once chunk rows carry one.
   const open = new Map<string, { entry: CreditEntry; n: number }>();
   for (const row of [...rows].reverse()) {
     const match = row.description?.match(CHUNK_RE);
@@ -60,6 +62,27 @@ export function groupCreditHistory(rows: CreditTransaction[]): CreditEntry[] {
     if (key) open.set(key, { entry, n });
   }
   return entries.reverse();
+}
+
+/**
+ * For a history cut off at a row limit: drops jobs that started before the oldest
+ * loaded row, i.e. the oldest entry of each type and total that begins past chunk 1.
+ * A later entry of the same job type that begins past chunk 1 is a repeated chunk
+ * and stays.
+ */
+export function dropCutOffJobs(entries: CreditEntry[]): CreditEntry[] {
+  const seen = new Set<string>();
+  return [...entries]
+    .reverse()
+    .filter((e) => {
+      const match = e.description?.match(CHUNK_RE);
+      if (!match) return true;
+      const key = `${e.type}|${match[2]}`;
+      const first = !seen.has(key);
+      seen.add(key);
+      return !(first && Number(match[1]) > 1);
+    })
+    .reverse();
 }
 
 /**
