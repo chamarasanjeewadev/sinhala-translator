@@ -147,6 +147,9 @@ function AccountMenu({ email, onSignOut, d }: { email: string; onSignOut: () => 
           <LocaleLink href="/dashboard/subtitles" className={item}>
             {d.mySubtitles}
           </LocaleLink>
+          <LocaleLink href="/dashboard/credits" className={item}>
+            {d.creditHistory}
+          </LocaleLink>
           <button type="button" onClick={onSignOut} className={item}>
             <LogOut className="h-4 w-4" />
             {d.signOut}

@@ -1,0 +1,103 @@
+import { describe, it, expect } from "vitest";
+import {
+  formatColomboTime,
+  groupCreditHistory,
+  type CreditTransaction,
+} from "../credit-history";
+
+let seq = 0;
+/** Rows are given oldest first here for readability; the page passes newest first. */
+function ledger(...rows: [type: string, amount: number, description: string | null][]): CreditTransaction[] {
+  return rows
+    .map(([type, amount, description]) => {
+      seq += 1;
+      return {
+        id: `t${seq}`,
+        type,
+        amount,
+        description,
+        balance_after: 100 - seq,
+        created_at: new Date(Date.UTC(2026, 11, 5, 2, seq)).toISOString(),
+      };
+    })
+    .reverse();
+}
+
+describe("groupCreditHistory", () => {
+  it("joins the chunks of one job into one entry", () => {
+    const rows = ledger(
+      ["subtitles", -4, "Subtitles chunk 1/2"],
+      ["subtitles", -2, "Subtitles chunk 2/2"]
+    );
+    const [entry, ...rest] = groupCreditHistory(rows);
+    expect(rest).toHaveLength(0);
+    expect(entry).toMatchObject({ amount: -6, parts: 2, id: rows[1].id, created_at: rows[1].created_at });
+    expect(entry.balance_after).toBe(rows[0].balance_after);
+  });
+
+  it("keeps two runs of the same job apart (the double charge)", () => {
+    const entries = groupCreditHistory(
+      ledger(
+        ["subtitles", -4, "Subtitles chunk 1/2"],
+        ["subtitles", -2, "Subtitles chunk 2/2"],
+        ["subtitles", -4, "Subtitles chunk 1/2"],
+        ["subtitles", -2, "Subtitles chunk 2/2"]
+      )
+    );
+    expect(entries.map((e) => [e.amount, e.parts])).toEqual([[-6, 2], [-6, 2]]);
+  });
+
+  it("does not merge a repeated chunk", () => {
+    const entries = groupCreditHistory(
+      ledger(
+        ["subtitles", -4, "Subtitles chunk 1/2"],
+        ["subtitles", -2, "Subtitles chunk 2/2"],
+        ["subtitles", -2, "Subtitles chunk 2/2"]
+      )
+    );
+    expect(entries.map((e) => e.amount)).toEqual([-2, -6]);
+  });
+
+  it("does not merge chunks of different types or totals", () => {
+    const entries = groupCreditHistory(
+      ledger(
+        ["transcription", -1, "Transcription chunk 1/3"],
+        ["subtitles", -2, "Subtitles chunk 2/3"],
+        ["transcription", -1, "Transcription chunk 1/2"],
+        ["transcription", -1, "Transcription chunk 2/3"]
+      )
+    );
+    expect(entries).toHaveLength(4);
+  });
+
+  it("keeps an unfinished job and plain rows as their own entries", () => {
+    const entries = groupCreditHistory(
+      ledger(
+        ["signup_bonus", 10, "Welcome bonus credits"],
+        ["transcription", -1, "Transcription chunk 1/3"],
+        ["purchase", 60, "Purchased 60 credits"],
+        ["text_to_speech", -2, null]
+      )
+    );
+    expect(entries.map((e) => [e.type, e.parts])).toEqual([
+      ["text_to_speech", 1],
+      ["purchase", 1],
+      ["transcription", 1],
+      ["signup_bonus", 1],
+    ]);
+  });
+
+  it("returns nothing for an empty ledger", () => {
+    expect(groupCreditHistory([])).toEqual([]);
+  });
+});
+
+describe("formatColomboTime", () => {
+  it("prints Sri Lanka time (UTC+5:30)", () => {
+    expect(formatColomboTime("2026-12-05T02:46:00Z")).toBe("2026-12-05 08:16");
+  });
+
+  it("rolls over midnight", () => {
+    expect(formatColomboTime("2026-12-31T19:00:00.000+00:00")).toBe("2027-01-01 00:30");
+  });
+});

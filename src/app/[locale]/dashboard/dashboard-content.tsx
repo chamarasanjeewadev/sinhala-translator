@@ -886,7 +886,12 @@ export function DashboardContent({
           {/* Right: Credits + Language + Sign Out */}
           <div className="flex items-center gap-2 sm:gap-3">
             {/* Credits pill */}
-            <div data-tour="credits" className="bg-sheet rounded-full px-3 py-1.5 flex items-center gap-2 shadow-[0_10px_30px_rgba(21,32,27,0.06)]">
+            <LocaleLink
+              href="/dashboard/credits"
+              data-tour="credits"
+              title={dict.navbar.creditHistory}
+              className="bg-sheet rounded-full px-3 py-1.5 flex items-center gap-2 shadow-[0_10px_30px_rgba(21,32,27,0.06)] transition-colors hover:bg-paper-3"
+            >
               <div className="w-6 h-6 rounded-lg bg-ink flex items-center justify-center shrink-0">
                 <FileText className="w-3 h-3 text-white" />
               </div>
@@ -894,7 +899,7 @@ export function DashboardContent({
                 <div className="text-[11px] text-muted-ink">{d.creditsLabel}</div>
                 <div className="text-sm font-bold text-ink">{credits}</div>
               </div>
-            </div>
+            </LocaleLink>
 
             <LocaleLink
               href="/pricing"
