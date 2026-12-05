@@ -120,13 +120,13 @@ export async function POST(request: Request) {
       ],
       mode: "payment",
       // Accept any active Stripe promotion code the customer enters, on every
-      // pack. NOTE: because line items use inline price_data (not catalog
+      // pack except Mini. NOTE: because line items use inline price_data (not catalog
       // Products), Stripe can't scope a coupon to specific packs — a code
       // applies to whatever pack is being bought. Control exposure via the
       // coupon's own limits in Stripe (percent/amount, max_redemptions,
       // redeem_by, first-time-customer). For per-pack targeting, migrate to
       // Stripe Product/Price objects (see PROMO-ADMIN.md).
-      allow_promotion_codes: true,
+      allow_promotion_codes: creditPackage.id !== "pack_mini", // a fixed-amount code could make the $2 pack free
       // Reused customer when available (enables the first-time-transaction
       // promo restriction); else fall back to a guest customer by email.
       ...(customerId

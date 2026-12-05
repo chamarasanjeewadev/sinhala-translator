@@ -240,7 +240,7 @@ export function PricingContent({
         </div>
 
         {/* ── Packs ───────────────────────────────────────────────────── */}
-        <div className={`hv-enter grid gap-4 sm:grid-cols-2 ${freeTier ? "lg:grid-cols-5" : "lg:grid-cols-4"}`} style={{ ["--d" as string]: ".12s" }}>
+        <div className="hv-enter grid gap-4 sm:grid-cols-2 lg:grid-cols-3" style={{ ["--d" as string]: ".12s" }}>
           {freeTier && (
             <div className="flex flex-col rounded-2xl border border-ink/10 bg-paper p-6">
               <p className="text-sm font-semibold text-ink/65">{l.freeCardTitle}</p>
