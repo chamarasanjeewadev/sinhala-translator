@@ -75,6 +75,8 @@ describe("POST /api/qr-pay/claim", () => {
   });
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it.each(["", "off", "true", "ON"])("404s before auth when the flag is %j", async (flag) => {
@@ -179,15 +181,13 @@ describe("POST /api/qr-pay/claim", () => {
     vi.stubEnv("TELEGRAM_CHAT_ID", "1");
     const fetchFail = vi.fn().mockRejectedValue(new Error("telegram down"));
     vi.stubGlobal("fetch", fetchFail);
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
     rpc.mockResolvedValue({ data: { success: false, error_code: "blocked" }, error: null });
     const POST = await load();
     const res = await POST(claim({ packageId: "pack_10", reference: "FT24120098" }));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ key: "qrBlocked" });
     expect(fetchFail).toHaveBeenCalledOnce();
-    vi.unstubAllGlobals();
-    quiet.mockRestore();
   });
 
   it.each([

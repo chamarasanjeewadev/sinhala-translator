@@ -7,8 +7,10 @@
 --   npx -y supabase@latest db query --remote=qzdoglwptecyjphnfsch --yes -f scripts/qr-pay-rpc-check.sql
 -- Success = the last result row says ALL QR ASSERTS PASSED, and afterwards
 --   select count(*) from auth.users where email like 'qrcheck-%@example.invalid'  returns 0.
--- The block between the MIGRATION BODY markers is a verbatim copy of
--- supabase-migration-2026-12-qr-pay.sql (idempotent), so the test covers exactly what ships.
+-- The block between the MIGRATION BODY markers is a verbatim copy of the ORIGINAL
+-- supabase-migration-2026-12-qr-pay.sql (idempotent). The follow-up
+-- supabase-migration-2026-12-qr-pay-fk.sql (claims survive account deletion; review_qr_claim
+-- handles deleted accounts) is covered by scripts/qr-pay-delete-check.sql.
 begin;
 
 -- >>> MIGRATION BODY >>>
