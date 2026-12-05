@@ -25,6 +25,7 @@ import { extractAudioChunks } from "@/lib/video-audio";
 import { blobToBase64 } from "@/lib/audio-utils";
 import { mergeChunkSegments } from "@/lib/subtitle-format";
 import { mergeStyle } from "@/lib/subtitle-style";
+import { hasSavedSubtitles, subtitleChunkCredits } from "@/lib/subtitle-billing";
 import {
   SUBTITLE_CREDITS_PER_MINUTE,
   SUPPORTED_VIDEO_TYPES,
@@ -94,6 +95,27 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
 
   // ── Video file intake ────────────────────────────────────────────────
 
+  // The project prop is only as fresh as the page load: a tab opened before an
+  // earlier run saved still shows no subtitles, and the chunk API can't tell
+  // which project it bills. Re-read the project before any paid step and load
+  // what was saved instead. Returns true when generation must not go ahead.
+  const stopIfAlreadyGenerated = useCallback(async (): Promise<boolean> => {
+    const res = await fetch(`/api/subtitle-projects?id=${project.id}`);
+    if (!res.ok) {
+      trackEvent("subtitles_failed", { stage: "refresh", status: res.status });
+      toast.error(d.generationFailed);
+      return true;
+    }
+    const { project: saved } = (await res.json()) as { project: SubtitleProject };
+    if (!hasSavedSubtitles(saved)) return false;
+    trackEvent("subtitles_duplicate_blocked", { credits: saved.credits_used, segments: saved.segments?.length ?? 0 });
+    skipNextAutosaveRef.current = true;
+    setSegments(sortSegments(saved.segments ?? []));
+    setStyle(mergeStyle(saved.style));
+    setTitle(saved.title ?? saved.video_filename.replace(/\.[^.]+$/, ""));
+    return true;
+  }, [project.id, d.generationFailed]);
+
   const analyzeAndMaybeGenerate = useCallback(
     async (file: File) => {
       setVideoFile(file);
@@ -102,6 +124,10 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
 
       setGenState("analyzing");
       try {
+        if (await stopIfAlreadyGenerated()) {
+          setGenState("idle");
+          return;
+        }
         const res = await fetch("/api/subtitles/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -129,7 +155,7 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
         setGenState("idle");
       }
     },
-    [segments.length, project.credits_used, project.video_duration_seconds, d.generationFailed]
+    [segments.length, project.credits_used, project.video_duration_seconds, stopIfAlreadyGenerated, d.generationFailed]
   );
 
   // On mount, pick up the file handed over from the project-list page.
@@ -184,6 +210,11 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
     setGenState("extracting");
 
     try {
+      // Again at confirm: another tab may have saved while the cost dialog was open.
+      if (await stopIfAlreadyGenerated()) {
+        setGenState("idle");
+        return;
+      }
       const chunks = await extractAudioChunks(videoFile);
       if (chunks.length === 0) {
         trackEvent("subtitles_failed", { stage: "no_audio", type: videoFile.type });
@@ -236,8 +267,7 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
 
         const data: SubtitleChunkResponse = await res.json();
         chunkArrays.push(data.segments);
-        usedCredits +=
-          Math.ceil(chunks[i].durationSec / 60) * SUBTITLE_CREDITS_PER_MINUTE;
+        usedCredits += subtitleChunkCredits(chunks[i].durationSec);
         setCredits(data.creditsRemaining);
         setSegments(mergeChunkSegments(chunkArrays));
       }
@@ -268,7 +298,7 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
       toast.error(d.generationFailed);
       setGenState("idle");
     }
-  }, [videoFile, analyzeResult, project.language, persistProject, d.noAudioTrack, d.insufficientCredits, d.generationFailed, d.generated, d.generatedPartial]);
+  }, [videoFile, analyzeResult, project.language, persistProject, stopIfAlreadyGenerated, d.noAudioTrack, d.insufficientCredits, d.generationFailed, d.generated, d.generatedPartial]);
 
   // ── Autosave (debounced) ─────────────────────────────────────────────
 

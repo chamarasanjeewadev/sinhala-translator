@@ -8,11 +8,8 @@ import {
   type GeminiSubtitleResult,
 } from "@/lib/gemini-subtitles";
 import { normalizeSegments, offsetSegments } from "@/lib/subtitle-format";
-import {
-  CHUNK_DURATION_SECONDS,
-  MAX_RETRIES,
-  SUBTITLE_CREDITS_PER_MINUTE,
-} from "@/lib/constants";
+import { subtitleChunkCredits } from "@/lib/subtitle-billing";
+import { CHUNK_DURATION_SECONDS, MAX_RETRIES } from "@/lib/constants";
 import type { SubtitleLanguage } from "@/lib/types";
 import { clientPlatform } from "@/lib/client-platform";
 
@@ -67,8 +64,7 @@ export async function POST(request: Request) {
   }
 
   // 2 credits per started minute of this chunk (4 for a full 120s chunk)
-  const chunkCredits =
-    Math.ceil(chunkDurationSec / 60) * SUBTITLE_CREDITS_PER_MINUTE;
+  const chunkCredits = subtitleChunkCredits(chunkDurationSec);
 
   // Check credits BEFORE calling the model
   const { data: profile } = await supabase

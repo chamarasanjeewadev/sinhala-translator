@@ -6,6 +6,7 @@
 export const PROBLEM_EVENTS = new Set([
   "transcription_failed",
   "subtitles_failed",
+  "subtitles_duplicate_blocked",
   "subtitles_export_failed",
   "tts_failed",
   "scan_failed",
