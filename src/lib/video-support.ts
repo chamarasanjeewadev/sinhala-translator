@@ -21,7 +21,7 @@ export function getVideoCapabilities(): VideoCapabilities {
 /**
  * Which MP4 export failures we can explain. Chrome reports a File it can no longer
  * read (moved, renamed or changed after it was picked) as "TypeError: network error";
- * WebCodecs reports an undecodable video as EncodingError.
+ * WebCodecs reports a video it cannot decode (or re-encode) as EncodingError.
  */
 export function exportErrorKind(err: unknown): "unreadable" | "decode" | null {
   if (!(err instanceof Error)) return null;

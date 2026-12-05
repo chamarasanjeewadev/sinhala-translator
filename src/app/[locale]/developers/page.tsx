@@ -160,7 +160,7 @@ export default async function DevelopersPage({ params }: Props) {
             <a href={whatsappLink("Hi, we would like a HelaVoice API key.")} target="_blank" rel="noopener noreferrer" className={A}>
               {WHATSAPP_NUMBER_DISPLAY}
             </a>{" "}
-            (chat only) and tell us a little about your use case.
+            and tell us a little about your use case.
           </p>
           <p className={P}>
             API usage draws on the same credit balance as your HelaVoice account. You can top up on the{" "}

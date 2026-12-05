@@ -678,7 +678,7 @@
     "exportCancelled": "Export cancelled.",
     "exportFailed": "Video export failed. You can still download SRT/VTT files.",
     "exportFileUnreadable": "We couldn't read the video file. It may have been moved, renamed or changed after you opened it. Reload this page, select the video file again, then export.",
-    "exportCannotDecode": "This browser can't decode this video. Download the SRT file and add it in your video editor instead."
+    "exportCannotDecode": "This browser can't process this video. Download the SRT file and add it in your video editor instead."
   },
   "support": {
     "metaTitle": "Support",

@@ -1,4 +1,4 @@
-// Customer support contact details. WhatsApp is chat-only (no voice calls).
+// Customer support contact details. The WhatsApp number is also our business phone (PayHere asks for one).
 export const SUPPORT_EMAIL = "hi@helavoice.lk";
 
 // Postal address shown in the footer (PayHere requires one). Empty = hidden.
