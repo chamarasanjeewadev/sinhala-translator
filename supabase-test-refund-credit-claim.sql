@@ -18,13 +18,13 @@ begin
   insert into public.credit_claims (user_id, message) values (v_user, 'self-check') returning id into v_claim;
   v_first := v_claim;
   r := public.refund_credit_claim(v_claim, 6, 'Claim ' || v_claim || ': self-check');
-  if r ->> 'granted' is distinct from '6' or (r ->> 'new_balance')::integer <> v_before + 6 then
+  if r ->> 'granted' is distinct from '6' or (r ->> 'new_balance')::integer is distinct from v_before + 6 then
     raise exception 'FAIL 1 result: %', r;
   end if;
-  if (select status from public.credit_claims where id = v_claim) <> 'refunded' then raise exception 'FAIL 1 status'; end if;
+  if (select status from public.credit_claims where id = v_claim) is distinct from 'refunded' then raise exception 'FAIL 1 status'; end if;
   select count(*) into v_n from public.credit_transactions
   where user_id = v_user and type = 'admin_grant' and description = 'Claim ' || v_claim || ': self-check';
-  if v_n <> 1 then raise exception 'FAIL 1 grant rows: %', v_n; end if;
+  if v_n is distinct from 1 then raise exception 'FAIL 1 grant rows: %', v_n; end if;
 
   -- 2. Refunding it again is refused and grants nothing.
   begin
@@ -33,15 +33,15 @@ begin
   exception when others then
     if sqlerrm not like 'claim_not_open%' then raise; end if;
   end;
-  if (select credits from public.profiles where id = v_user) <> v_before + 6 then raise exception 'FAIL 2 balance'; end if;
+  if (select credits from public.profiles where id = v_user) is distinct from v_before + 6 then raise exception 'FAIL 2 balance'; end if;
 
   -- 3. An earlier grant naming the claim, in other wording and case, counts as its refund.
   insert into public.credit_claims (user_id, message) values (v_user, 'self-check') returning id into v_claim;
   perform public.admin_grant_credits(v_user, 3, 'manual refund ' || upper(v_claim::text));
   r := public.refund_credit_claim(v_claim, 6, 'Claim ' || v_claim);
   if r ->> 'already_granted' is distinct from '3' then raise exception 'FAIL 3 result: %', r; end if;
-  if (select status from public.credit_claims where id = v_claim) <> 'refunded' then raise exception 'FAIL 3 status'; end if;
-  if (select credits from public.profiles where id = v_user) <> v_before + 9 then raise exception 'FAIL 3 balance'; end if;
+  if (select status from public.credit_claims where id = v_claim) is distinct from 'refunded' then raise exception 'FAIL 3 status'; end if;
+  if (select credits from public.profiles where id = v_user) is distinct from v_before + 9 then raise exception 'FAIL 3 balance'; end if;
 
   -- 4. A rejected claim and an unknown id are refused.
   insert into public.credit_claims (user_id, message, status) values (v_user, 'self-check', 'rejected') returning id into v_claim;
@@ -66,8 +66,17 @@ begin
   exception when others then
     if sqlerrm not like 'Amount%' then raise; end if;
   end;
-  if (select status from public.credit_claims where id = v_claim) <> 'open' then raise exception 'FAIL 5 status'; end if;
-  if (select credits from public.profiles where id = v_user) <> v_before + 9 then raise exception 'FAIL 5 balance'; end if;
+  if (select status from public.credit_claims where id = v_claim) is distinct from 'open' then raise exception 'FAIL 5 status'; end if;
+
+  -- 6. A reason that does not name the claim is refused (the grant would be untraceable).
+  begin
+    r := public.refund_credit_claim(v_claim, 6, 'no id here');
+    raise exception 'FAIL 6: returned %', r;
+  exception when others then
+    if sqlerrm not like '%must name the claim%' then raise; end if;
+  end;
+  if (select status from public.credit_claims where id = v_claim) is distinct from 'open' then raise exception 'FAIL 6 status'; end if;
+  if (select credits from public.profiles where id = v_user) is distinct from v_before + 9 then raise exception 'FAIL 6 balance'; end if;
 
   raise exception 'ALL PASS (rolled back)';
 end;

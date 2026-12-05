@@ -1,8 +1,8 @@
 -- HelaVoice — credit claims (December 2026).
 -- A signed-in user reports a problem with their credits (e.g. charged twice) from
 -- /dashboard/credits, optionally about one credit_transactions row. Justified claims get
--- 100% of the credits back: the owner grants them (admin_grant) with the claim id in the
--- reason and sets status. Written by the web worker with the service role only, through
+-- 100% of the credits back: the owner refunds them through refund_credit_claim
+-- (supabase-migration-2026-12-refund-credit-claim.sql), which grants and sets status. Written by the web worker with the service role only, through
 -- file_credit_claim (daily cap), after it checks the user and the message; users never
 -- reach this table through PostgREST. Idempotent.
 create table if not exists public.credit_claims (

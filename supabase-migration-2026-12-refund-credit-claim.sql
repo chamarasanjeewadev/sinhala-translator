@@ -3,8 +3,8 @@
 -- One transaction: the claim row lock stops a second refund (another click, Telegram, a
 -- retry after a lost reply), and a failed grant leaves the claim open with nothing changed.
 -- Any admin_grant naming the claim id (e.g. a manual grant from the user page) counts as
--- its refund. The caller builds the description: the Telegram path prefixes it so its 24h
--- cap can match it. Service role only. Idempotent.
+-- its refund. The caller builds the description, which must name the claim id: the
+-- Telegram path prefixes it so its 24h cap can match it. Service role only. Idempotent.
 create or replace function public.refund_credit_claim(p_claim_id uuid, p_amount integer, p_description text)
 returns jsonb
 language plpgsql
@@ -31,26 +31,31 @@ begin
   if v_status <> 'open' then
     raise exception 'claim_not_open: %', v_status;
   end if;
+  -- The grant must stay traceable to its claim: that is how a later refund finds it.
+  if position(p_claim_id::text in lower(coalesce(p_description, ''))) = 0 then
+    raise exception 'The grant reason must name the claim id';
+  end if;
 
+  -- Lock the profile (same order as admin_grant_credits) before looking for earlier grants,
+  -- so a grant for this user that is still committing is seen here, not granted twice.
+  perform 1 from public.profiles where id = v_user_id for update;
   select coalesce(sum(amount), 0) into v_prior
   from public.credit_transactions
   where user_id = v_user_id
     and type = 'admin_grant'
     and description ilike '%' || p_claim_id::text || '%';
 
-  if v_prior = 0 then
-    v_grant := public.admin_grant_credits(v_user_id, p_amount, p_description);
-    -- admin_grant_credits reports failure instead of raising; raise so the claim stays open.
-    if not coalesce((v_grant ->> 'success')::boolean, false) then
-      raise exception 'Grant failed: %', coalesce(v_grant ->> 'error_message', 'unknown error');
-    end if;
-  end if;
-
-  update public.credit_claims set status = 'refunded' where id = p_claim_id;
-
   if v_prior > 0 then
+    update public.credit_claims set status = 'refunded' where id = p_claim_id;
     return jsonb_build_object('already_granted', v_prior);
   end if;
+
+  v_grant := public.admin_grant_credits(v_user_id, p_amount, p_description);
+  -- admin_grant_credits reports failure instead of raising; raise so the claim stays open.
+  if not coalesce((v_grant ->> 'success')::boolean, false) then
+    raise exception 'Grant failed: %', coalesce(v_grant ->> 'error_message', 'unknown error');
+  end if;
+  update public.credit_claims set status = 'refunded' where id = p_claim_id;
   return jsonb_build_object('granted', p_amount, 'new_balance', (v_grant ->> 'new_balance')::integer);
 end;
 $$;
