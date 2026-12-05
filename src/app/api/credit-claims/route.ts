@@ -37,8 +37,14 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
 
+  const { data: profile } = await admin.from("profiles").select("is_blocked").eq("id", user.id).single();
+  if (profile?.is_blocked) {
+    return privateJson({ error: "Account suspended" }, { status: 403 });
+  }
+
   // The history page groups a chunked job into one entry whose id is its first row;
-  // group the same way here so the owner sees the whole job's charge.
+  // group the same way here so the owner sees the whole job's charge. Only rows of the
+  // same type can join it, so other activity doesn't count toward the row limit.
   let charge: CreditEntry | null = null;
   const transactionId = body?.transactionId;
   if (transactionId != null) {
@@ -58,9 +64,11 @@ export async function POST(request: Request) {
       .from("credit_transactions")
       .select(TX_COLUMNS)
       .eq("user_id", user.id)
+      .eq("type", first.type)
       .gte("created_at", first.created_at)
       .order("created_at", { ascending: true })
-      .limit(100);
+      // shortcut: a job of more than 1000 chunks (~33 h of audio) is understated; page through if that ever happens.
+      .limit(1000);
     charge =
       groupCreditHistory([...(following ?? [])].reverse()).find((e) => e.id === first.id) ??
       groupCreditHistory([first])[0];

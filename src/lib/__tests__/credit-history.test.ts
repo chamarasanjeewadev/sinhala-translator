@@ -47,6 +47,24 @@ describe("groupCreditHistory", () => {
     expect(entries.map((e) => [e.amount, e.parts])).toEqual([[-6, 2], [-6, 2]]);
   });
 
+  it("keeps one job whole when other rows land between its chunks", () => {
+    const entries = groupCreditHistory(
+      ledger(
+        ["subtitles", -4, "Subtitles chunk 1/3"],
+        ["purchase", 100, "Stripe purchase"],
+        ["subtitles", -4, "Subtitles chunk 2/3"],
+        ["usage", -2, "Transcription chunk 1/2"],
+        ["subtitles", -2, "Subtitles chunk 3/3"],
+        ["usage", -1, "Transcription chunk 2/2"]
+      )
+    );
+    expect(entries.map((e) => [e.type, e.amount, e.parts])).toEqual([
+      ["usage", -3, 2],
+      ["purchase", 100, 1],
+      ["subtitles", -10, 3],
+    ]);
+  });
+
   it("does not merge a repeated chunk", () => {
     const entries = groupCreditHistory(
       ledger(
@@ -67,7 +85,12 @@ describe("groupCreditHistory", () => {
         ["transcription", -1, "Transcription chunk 2/3"]
       )
     );
-    expect(entries).toHaveLength(4);
+    // The last row is the 1/3 job's next chunk, so only it joins (across the others).
+    expect(entries.map((e) => [e.description, e.parts])).toEqual([
+      ["Transcription chunk 1/2", 1],
+      ["Subtitles chunk 2/3", 1],
+      ["Transcription chunk 1/3", 2],
+    ]);
   });
 
   it("keeps an unfinished job and plain rows as their own entries", () => {

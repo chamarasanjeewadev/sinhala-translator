@@ -26,34 +26,38 @@ const CHUNK_RE = /chunk (\d+)\/(\d+)$/;
 
 /**
  * Groups rows newest first into entries newest first. Chunked jobs write one row
- * per chunk ("Subtitles chunk 1/2", "… 2/2"); a row joins the previous entry only
- * when it is the next chunk of the same job (same type and total, index + 1).
- * Anything else, such as a repeated chunk or a second run, starts a new entry,
- * so a double charge always shows as two lines.
+ * per chunk ("Subtitles chunk 1/2", "… 2/2"); a row joins the open job of the same
+ * type and total when it is that job's next chunk (index + 1), even with other
+ * rows in between. Anything else, such as a repeated chunk or a second run, starts
+ * a new entry, so a double charge always shows as two lines.
  */
 export function groupCreditHistory(rows: CreditTransaction[]): CreditEntry[] {
   const entries: CreditEntry[] = [];
-  let prev: { n: number; m: number } | null = null;
+  // Latest entry per "type|total" and the chunk index it ended on.
+  const open = new Map<string, { entry: CreditEntry; n: number }>();
   for (const row of [...rows].reverse()) {
     const match = row.description?.match(CHUNK_RE);
-    const chunk = match ? { n: Number(match[1]), m: Number(match[2]) } : null;
-    const last = entries[entries.length - 1];
-    if (chunk && prev && last && last.type === row.type && chunk.m === prev.m && chunk.n === prev.n + 1) {
-      last.amount += row.amount;
-      last.parts += 1;
-      last.balance_after = row.balance_after;
-    } else {
-      entries.push({
-        id: row.id,
-        type: row.type,
-        amount: row.amount,
-        parts: 1,
-        description: row.description,
-        created_at: row.created_at,
-        balance_after: row.balance_after,
-      });
+    const n = match ? Number(match[1]) : 0;
+    const key = match ? `${row.type}|${match[2]}` : null;
+    const job = key ? open.get(key) : undefined;
+    if (key && job && n === job.n + 1) {
+      job.entry.amount += row.amount;
+      job.entry.parts += 1;
+      job.entry.balance_after = row.balance_after;
+      job.n = n;
+      continue;
     }
-    prev = chunk;
+    const entry: CreditEntry = {
+      id: row.id,
+      type: row.type,
+      amount: row.amount,
+      parts: 1,
+      description: row.description,
+      created_at: row.created_at,
+      balance_after: row.balance_after,
+    };
+    entries.push(entry);
+    if (key) open.set(key, { entry, n });
   }
   return entries.reverse();
 }

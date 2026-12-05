@@ -39,19 +39,20 @@ async function CreditsServer() {
     .eq("id", user.id)
     .single();
 
-  // RLS: users can read their own credit_transactions rows.
+  // RLS: users can read their own credit_transactions rows. One extra row tells
+  // whether older activity exists.
   const { data: rows } = await supabase
     .from("credit_transactions")
     .select("id, amount, type, description, balance_after, created_at")
     .eq("user_id", user.id)
     .order("created_at", { ascending: false })
-    .limit(HISTORY_LIMIT);
+    .limit(HISTORY_LIMIT + 1);
 
   return (
     <CreditsContent
       credits={profile?.credits ?? 0}
-      rows={rows ?? []}
-      truncated={(rows?.length ?? 0) >= HISTORY_LIMIT}
+      rows={(rows ?? []).slice(0, HISTORY_LIMIT)}
+      truncated={(rows?.length ?? 0) > HISTORY_LIMIT}
     />
   );
 }

@@ -19,7 +19,7 @@ interface CreditsContentProps {
   truncated: boolean;
 }
 
-const amountText = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+const amountText = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 export function CreditsContent({ credits, rows, truncated }: CreditsContentProps) {
   const d = useDictionary().credits;
