@@ -500,7 +500,7 @@
     "buy": "Buy credits",
     "historyTitle": "Credit history",
     "historyEmpty": "No credit activity yet.",
-    "historyLimit": "Showing your latest {count} entries.",
+    "historyLimit": "Only your most recent activity is shown.",
     "parts": "{count} parts",
     "balanceAfter": "Balance {credits}",
     "report": "Report",

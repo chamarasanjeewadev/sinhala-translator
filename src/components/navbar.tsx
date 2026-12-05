@@ -340,6 +340,9 @@ export function Navbar() {
                 <LocaleLink href="/dashboard/subtitles" className={LINK}>
                   {d.mySubtitles}
                 </LocaleLink>
+                <LocaleLink href="/dashboard/credits" className={LINK}>
+                  {d.creditHistory}
+                </LocaleLink>
               </>
             )}
             <LocaleLink href="/pricing" className={LINK}>

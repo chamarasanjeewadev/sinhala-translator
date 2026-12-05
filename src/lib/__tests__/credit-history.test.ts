@@ -97,6 +97,10 @@ describe("formatColomboTime", () => {
     expect(formatColomboTime("2026-12-05T02:46:00Z")).toBe("2026-12-05 08:16");
   });
 
+  it("reads Postgres microsecond timestamps", () => {
+    expect(formatColomboTime("2026-12-05T02:46:59.123456+00:00")).toBe("2026-12-05 08:16");
+  });
+
   it("rolls over midnight", () => {
     expect(formatColomboTime("2026-12-31T19:00:00.000+00:00")).toBe("2027-01-01 00:30");
   });

@@ -63,7 +63,8 @@ export function groupCreditHistory(rows: CreditTransaction[]): CreditEntry[] {
  * Worker) and the browser print the same text. Sri Lanka has no daylight saving.
  */
 export function formatColomboTime(iso: string): string {
-  const d = new Date(Date.parse(iso) + 330 * 60_000);
+  // Postgres sends microseconds; keep milliseconds so every browser's Date.parse reads it.
+  const d = new Date(Date.parse(iso.replace(/(\.\d{3})\d+/, "$1")) + 330 * 60_000);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }

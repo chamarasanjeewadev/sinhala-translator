@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Loader2, X } from "lucide-react";
 import { LocaleLink } from "@/components/locale-link";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,9 @@ const amountText = (n: number) => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
 
 export function CreditsContent({ credits, rows, truncated }: CreditsContentProps) {
   const d = useDictionary().credits;
-  const entries = groupCreditHistory(rows);
+  const grouped = groupCreditHistory(rows);
+  // At the row limit the oldest job may be cut in half; leave it out rather than show a wrong total.
+  const entries = truncated ? grouped.slice(0, -1) : grouped;
   const label = (type: string): string => d.types[type] ?? d.types.other;
 
   const [formOpen, setFormOpen] = useState(false);
@@ -33,6 +35,17 @@ export function CreditsContent({ credits, rows, truncated }: CreditsContentProps
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const claimRef = useRef<HTMLElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Keyboard and screen-reader users land in the form when it opens, and back on
+  // its button after sending (the form is gone by then).
+  useEffect(() => {
+    if (formOpen) messageRef.current?.focus({ preventScroll: true });
+  }, [formOpen, claimFor]);
+  useEffect(() => {
+    if (sent) openButtonRef.current?.focus();
+  }, [sent]);
 
   function openClaim(entry: CreditEntry | null) {
     setClaimFor(entry);
@@ -98,12 +111,15 @@ export function CreditsContent({ credits, rows, truncated }: CreditsContentProps
           <h2 className="text-base font-semibold mb-1">{d.claimTitle}</h2>
           <p className="text-sm text-ink/75">{d.claimPromise}</p>
 
-          {sent && (
-            <p role="status" className="mt-4 flex items-start gap-2 text-sm text-ink/80">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-leaf" />
-              {d.claimSent}
-            </p>
-          )}
+          {/* Always mounted, so screen readers announce the text when it appears. */}
+          <p role="status" className={sent ? "mt-4 flex items-start gap-2 text-sm text-ink/80" : "sr-only"}>
+            {sent && (
+              <>
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-leaf" />
+                {d.claimSent}
+              </>
+            )}
+          </p>
 
           {formOpen ? (
             <form onSubmit={submit} className="mt-4 space-y-3">
@@ -127,6 +143,7 @@ export function CreditsContent({ credits, rows, truncated }: CreditsContentProps
                 {d.claimLabel}
               </label>
               <textarea
+                ref={messageRef}
                 id="claim-message"
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
@@ -146,7 +163,7 @@ export function CreditsContent({ credits, rows, truncated }: CreditsContentProps
               </Button>
             </form>
           ) : (
-            <Button variant="outline" className="mt-4" onClick={() => openClaim(null)}>
+            <Button ref={openButtonRef} variant="outline" className="mt-4" onClick={() => openClaim(null)}>
               {d.claimOpen}
             </Button>
           )}
@@ -198,9 +215,7 @@ export function CreditsContent({ credits, rows, truncated }: CreditsContentProps
               ))}
             </ul>
           )}
-          {truncated && (
-            <p className="mt-3 text-xs text-ink/55">{t(d.historyLimit, { count: rows.length })}</p>
-          )}
+          {truncated && <p className="mt-3 text-xs text-ink/55">{d.historyLimit}</p>}
         </section>
       </div>
     </div>
