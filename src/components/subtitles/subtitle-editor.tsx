@@ -281,6 +281,9 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
         chunkArrays.push(data.segments);
         usedCredits += subtitleChunkCredits(chunks[i].durationSec);
         setCredits(data.creditsRemaining);
+        // The server already saved this chunk; an autosave here could land after the
+        // next chunk's server append and drop it.
+        skipNextAutosaveRef.current = true;
         setSegments(mergeChunkSegments(chunkArrays));
       }
 
