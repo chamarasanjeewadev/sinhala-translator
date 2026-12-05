@@ -625,6 +625,7 @@
     "keepTabOpen": "Keep this tab open until it finishes.",
     "insufficientCredits": "You've run out of credits. The subtitles generated so far were saved.",
     "generationFailed": "Subtitle generation failed. Please try again.",
+    "alreadyGenerated": "Subtitles for this video were already made, or are being made in another tab. You were not charged again.",
     "serviceBusy": "Our service is busy right now. Please try again in a few minutes.",
     "generated": "Subtitles generated!",
     "generatedPartial": "Subtitles partially generated — you can edit and export what was created.",

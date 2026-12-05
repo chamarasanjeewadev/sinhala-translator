@@ -17,6 +17,24 @@ export function subtitleChunkCredits(durationSec: unknown): number {
   return Math.ceil(sec / 60) * SUBTITLE_CREDITS_PER_MINUTE;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The project and run a chunk request bills, or null when either is missing or
+ * not a UUID (editors from before 2026-12-05 send neither).
+ */
+export function subtitleRun(
+  projectId: unknown,
+  runId: unknown
+): { projectId: string; runId: string } | null {
+  return typeof projectId === "string" &&
+    typeof runId === "string" &&
+    UUID_RE.test(projectId) &&
+    UUID_RE.test(runId)
+    ? { projectId, runId }
+    : null;
+}
+
 /** True when a project was already generated, so a new paid run must not be offered. */
 export function hasSavedSubtitles(
   project: Pick<SubtitleProject, "segments" | "credits_used">
