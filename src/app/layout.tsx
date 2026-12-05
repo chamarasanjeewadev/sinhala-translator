@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import Script from "next/script";
 import { GoogleTagManager } from "@next/third-parties/google";
 import { SignupTracker } from "@/components/signup-tracker";
+import { Snowfall } from "@/components/snowfall";
 import { JetBrains_Mono, Noto_Sans_Sinhala, Poppins } from "next/font/google";
 import "./globals.css";
 import { SUPPORT_EMAIL, whatsappLink } from "@/lib/contact";
@@ -104,6 +105,7 @@ export default async function RootLayout({
         </noscript>
         {children}
         <SignupTracker />
+        <Snowfall />
         <GoogleTagManager gtmId={googleTagManagerId} />
       </body>
     </html>
