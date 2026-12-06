@@ -35,13 +35,20 @@ export async function POST(request: Request) {
     notifyOwner(
       `${head}\n` +
         `Rs ${pkg.priceLkr} · ${pkg.name} (${pkg.credits} credits)\n` +
-        `Ref: ${ref ?? `"${typed.slice(0, 60)}" (typed; not a reference we accept)`}\n` +
+        // Typed text is collapsed to one line so it can't fake lines of the alert.
+        `Ref: ${ref ?? `"${typed.replace(/[\s\p{C}]+/gu, " ").slice(0, 60)}" (typed; not a reference we accept)`}\n` +
         `User: ${await userEmail(admin, user.id)}\n` +
         `https://admin.helavoice.lk/qr-payments`
     );
-  // The buyer has already paid by now, so a refusal must reach the owner (Sentry is off in prod).
+  // The buyer may have paid, so a refusal must reach the owner (Sentry is off in prod), but an
+  // account looping on refusals must not flood Telegram: one alert a minute per account and site-wide.
   const refuse = async (key: string, status: number) => {
-    await tellOwner(`⚠️ QR claim REFUSED (${key}) — buyer may have paid`);
+    if (
+      (await checkRateLimit(`u:${user.id}`, "QR_ALERT_RATE_LIMITER")) &&
+      (await checkRateLimit("all", "QR_ALERT_RATE_LIMITER"))
+    ) {
+      await tellOwner(`⚠️ QR claim REFUSED (${key}) — buyer may have paid`);
+    }
     return privateJson({ key }, { status });
   };
   // The bank's real reference format may differ from ours: the owner sees what was typed.

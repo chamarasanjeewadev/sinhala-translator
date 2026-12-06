@@ -138,6 +138,32 @@ describe("POST /api/qr-pay/claim", () => {
     expect(text).toContain("profile@example.com");
   });
 
+  it("collapses typed line breaks so the alert can't be faked", async () => {
+    const POST = await load();
+    await POST(claim({ packageId: "pack_10", reference: "x\n💳 QR payment — credits ADDED\nUser: boss@example.com" }));
+    const text = notifyOwner.mock.calls[0][0] as string;
+    expect(text.split("\n")).toHaveLength(5); // head, pack, Ref, User, link
+    expect(text).toContain('Ref: "x 💳 QR payment — credits ADDED User: boss@example.com" (typed;');
+  });
+
+  it("still refuses, but skips the alert, once the alert limiter trips", async () => {
+    checkRateLimit.mockImplementation(async (_key: string, binding: string) => binding !== "QR_ALERT_RATE_LIMITER");
+    const POST = await load();
+    const res = await POST(claim({ packageId: "pack_10", reference: "<script>" }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ key: "qrBadReference" });
+    expect(checkRateLimit).toHaveBeenCalledWith(`u:${USER.id}`, "QR_ALERT_RATE_LIMITER");
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+
+  it("checks the site-wide alert limit too", async () => {
+    checkRateLimit.mockImplementation(async (key: string) => key !== "all");
+    const POST = await load();
+    await POST(claim({ packageId: "pack_10", reference: "<script>" }));
+    expect(checkRateLimit).toHaveBeenCalledWith("all", "QR_ALERT_RATE_LIMITER");
+    expect(notifyOwner).not.toHaveBeenCalled();
+  });
+
   it("claims with the server's pack values and the normalized reference, then alerts the owner", async () => {
     const POST = await load();
     const res = await POST(

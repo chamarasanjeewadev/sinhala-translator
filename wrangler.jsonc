@@ -70,6 +70,14 @@
 				"type": "ratelimit",
 				"namespace_id": "1003",
 				"simple": { "limit": 300, "period": 60 }
+			},
+			{
+				// Owner alerts for refused QR claims, keyed per user ("u:<id>") and site-wide ("all"):
+				// one account looping on bad references must not flood Telegram.
+				"name": "QR_ALERT_RATE_LIMITER",
+				"type": "ratelimit",
+				"namespace_id": "1004",
+				"simple": { "limit": 1, "period": 60 }
 			}
 		]
 	},
