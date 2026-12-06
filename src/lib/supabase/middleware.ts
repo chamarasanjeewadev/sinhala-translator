@@ -4,6 +4,7 @@ import { PROTECTED_ROUTES, AUTH_ROUTES } from "../constants";
 import { defaultLocale, type Locale } from "../i18n/config";
 import { localePath } from "../i18n/utils";
 import { isOAuthAccessToken } from "./oauth-token";
+import { safeNext } from "../return-to";
 
 export async function updateSession(
   request: NextRequest,
@@ -72,11 +73,17 @@ export async function updateSession(
   ) {
     const url = request.nextUrl.clone();
     url.pathname = localePath("/login", currentLocale);
+    // Carry the page they wanted (incl. its query) so login can bring them back; other params stay off /login.
+    url.search = "";
+    url.searchParams.set("next", pathname + request.nextUrl.search);
     return NextResponse.redirect(url);
   }
 
-  // Redirect authenticated users away from auth routes
+  // Redirect authenticated users away from auth routes: back to where they were going, else the dashboard
   if (user && AUTH_ROUTES.some((route) => strippedPath.startsWith(route))) {
+    const next = safeNext(request.nextUrl.searchParams.get("next"));
+    const target = next ? new URL(next, request.nextUrl.origin) : null;
+    if (target?.origin === request.nextUrl.origin) return NextResponse.redirect(target);
     const url = request.nextUrl.clone();
     url.pathname = localePath("/dashboard", currentLocale);
     return NextResponse.redirect(url);

@@ -2,23 +2,26 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { defaultLocale, type Locale, locales } from "@/lib/i18n/config";
-import { localePath } from "@/lib/i18n/utils";
+import { localePath, parsePathname } from "@/lib/i18n/utils";
+import { safeNext } from "@/lib/return-to";
 import { recordProblem } from "@/lib/report-error";
 import { clientPlatform } from "@/lib/client-platform";
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const requestedNext = searchParams.get("next") ?? "";
-  // Same-site paths only: "@evil.com" or "//evil.com" would turn `${origin}${next}` into another host.
-  const next = /^\/(?!\/)/.test(requestedNext) ? requestedNext : "/dashboard";
+  // `next` is a full same-site path with its locale prefix (from the login page); safeNext rejects anything else.
+  const requestedNext = safeNext(searchParams.get("next"));
 
   const cookieStore = await cookies();
   const localeCookie = cookieStore.get("NEXT_LOCALE")?.value;
-  const locale: Locale =
+  const cookieLocale: Locale =
     localeCookie && locales.includes(localeCookie as Locale)
       ? (localeCookie as Locale)
       : defaultLocale;
+  // The path itself says which language the visitor was in; the cookie only exists if they ever toggled it.
+  const locale: Locale = requestedNext ? parsePathname(requestedNext).locale : cookieLocale;
+  const next = requestedNext ?? localePath("/dashboard", locale);
 
   const providerError = searchParams.get("error_code") ?? searchParams.get("error");
   let failCode = providerError ?? "no_code";
@@ -27,7 +30,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     failCode = error?.code ?? error?.name ?? failCode;
     if (!error) {
-      const res = noStoreRedirect(`${origin}${localePath(next, locale)}`);
+      const res = noStoreRedirect(`${origin}${next}`);
       const user = data.user;
       const provider = user?.app_metadata?.provider ?? "email";
       // New account = created just now (Google) or email confirmed just now.
@@ -48,8 +51,10 @@ export async function GET(request: Request) {
     path: "/auth/callback",
     detail: { stage: "callback", code: failCode },
   });
+  // Keep the way back, so a retry on the login page still returns to the tool.
+  const retry = requestedNext ? `&next=${encodeURIComponent(requestedNext)}` : "";
   return noStoreRedirect(
-    `${origin}${localePath("/login", locale)}?error=auth_failed`
+    `${origin}${localePath("/login", locale)}?error=auth_failed${retry}`
   );
 }
 

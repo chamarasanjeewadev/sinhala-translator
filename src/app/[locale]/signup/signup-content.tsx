@@ -5,12 +5,14 @@ import { LocaleLink } from "@/components/locale-link";
 import { AuthForm } from "@/components/auth-form";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { CREDIT_PACKAGES } from "@/lib/constants";
+import { safeNext } from "@/lib/return-to";
 import { Check } from "lucide-react";
 
 export default function SignupContent({ freeCredits }: { freeCredits: number | null }) {
   const dict = useDictionary();
   const searchParams = useSearchParams();
   const packageId = searchParams.get("package") ?? undefined;
+  const next = safeNext(searchParams.get("next"));
   const pkg = packageId ? CREDIT_PACKAGES.find((p) => p.id === packageId) : null;
 
   if (pkg) {
@@ -56,7 +58,7 @@ export default function SignupContent({ freeCredits }: { freeCredits: number | n
         <AuthForm mode="signup" freeCredits={freeCredits} />
         <p className="text-center text-sm text-muted-foreground">
           {dict.auth.hasAccount}{" "}
-          <LocaleLink href="/login" className="underline hover:text-foreground">
+          <LocaleLink href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"} className="underline hover:text-foreground">
             {dict.auth.logInLink}
           </LocaleLink>
         </p>

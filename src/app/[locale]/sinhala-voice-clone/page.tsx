@@ -8,7 +8,7 @@ import { localePath, generateAlternates, t as fill } from "@/lib/i18n/utils";
 import { TtsTool } from "@/components/tts-tool/tts-tool";
 import { RelatedTools } from "@/components/related-tools";
 import { ogImages } from "@/lib/og-image";
-import { CUSTOM_VOICE_SOURCE_SECONDS, TTS_CHARS_PER_CREDIT, TTS_MAX_CHARS } from "@/lib/text-to-speech";
+import { CUSTOM_VOICE_SOURCE_SECONDS, OWN_VOICE_PAUSED, TTS_CHARS_PER_CREDIT, TTS_MAX_CHARS } from "@/lib/text-to-speech";
 
 const PATH = "/sinhala-voice-clone";
 const VARS = { min: CUSTOM_VOICE_SOURCE_SECONDS.min, max: CUSTOM_VOICE_SOURCE_SECONDS.max, chars: TTS_CHARS_PER_CREDIT, maxChars: TTS_MAX_CHARS.toLocaleString("en-US") };
@@ -84,8 +84,15 @@ export default async function SinhalaVoiceClonePage({ params }: Props) {
         </span>
         <h1 className="mt-6 font-display text-4xl sm:text-5xl font-bold tracking-tight">{v.heroTitle}</h1>
         <p className="mx-auto mt-4 max-w-2xl text-base sm:text-lg text-ink/65 leading-relaxed">{v.heroSubtitle}</p>
+        {OWN_VOICE_PAUSED && (
+          <p role="status" className="mx-auto mt-6 max-w-2xl rounded-2xl border border-leaf/25 bg-mint/60 px-5 py-3 text-sm leading-relaxed text-ink/80">
+            {v.pausedNotice}{" "}
+            <Link href={lp("/feature-requests")} className="font-semibold underline underline-offset-2">{v.pausedLink}</Link>
+          </p>
+        )}
       </section>
 
+      {!OWN_VOICE_PAUSED && (
       <section className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pb-12">
         <h2 className="sr-only">{v.stepsTitle}</h2>
         <ol className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -100,6 +107,7 @@ export default async function SinhalaVoiceClonePage({ params }: Props) {
           ))}
         </ol>
       </section>
+      )}
 
       <section className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 pb-6">
         <h2 className="text-center font-display text-2xl sm:text-3xl font-bold">{v.toolTitle}</h2>
@@ -111,6 +119,7 @@ export default async function SinhalaVoiceClonePage({ params }: Props) {
           signupHref={lp("/signup")}
           loginHref={lp("/login")}
           pricingHref={lp("/pricing")}
+          voteHref={lp("/feature-requests")}
         />
       </section>
 

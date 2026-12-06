@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { redirect } from "next/navigation";
+import { redirectToLogin } from "@/lib/login-redirect";
 import { SubtitlesContent } from "./subtitles-content";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ async function SubtitlesServer() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return redirect("/login");
+    return redirectToLogin("/dashboard/subtitles");
   }
 
   const { data: profile } = await supabase

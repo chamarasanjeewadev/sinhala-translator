@@ -10,6 +10,7 @@ import {
   CUSTOM_VOICE_CONSENT_MAX_SECONDS,
   CUSTOM_VOICE_MAX_TOTAL,
   CUSTOM_VOICE_SOURCE_SECONDS,
+  OWN_VOICE_PAUSED,
 } from "@/lib/text-to-speech";
 
 // "Your own voice": the browser sends two 24 kHz mono WAV clips (reference +
@@ -49,6 +50,9 @@ export async function POST(request: Request) {
   try {
     const { data: profile } = await admin.from("profiles").select("is_admin, is_blocked").eq("id", user.id).single();
     if (!profile || profile.is_blocked) return privateJson({ error: "Account suspended" }, { status: 403 });
+    if (OWN_VOICE_PAUSED && !profile.is_admin) {
+      return privateJson({ error: "Your own voice is paused for now.", code: "VOICE_PAUSED" }, { status: 503 });
+    }
     if (!(await canCreateCustomVoice(user.id, !!profile.is_admin))) {
       return privateJson({ error: "Your own voice unlocks after your first credit purchase.", code: "VOICE_NOT_ALLOWED" }, { status: 403 });
     }
@@ -93,8 +97,9 @@ export async function POST(request: Request) {
       });
     } catch (err) {
       if (err instanceof VoiceRejectedError) {
-        console.error("[text-to-speech:voice] rejected:", err.message);
-        return privateJson({ error: "We couldn't verify the recording. Please try again.", code: "VOICE_REJECTED" }, { status: 422 });
+        // Google's reason plus what the browser recorded, to tell a capture problem from Google's own check.
+        console.error("[text-to-speech:voice] rejected:", err.message, JSON.stringify({ wavSeconds: [source.seconds, consent.seconds], client: String(form.get("meta") ?? "").slice(0, 500) }));
+        return privateJson({ error: "We couldn't verify the recording. Please try again.", code: err.code }, { status: 422 });
       }
       throw err;
     }
