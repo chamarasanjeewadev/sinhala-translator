@@ -68,6 +68,13 @@ export function PricingContent({
       localStorage.setItem("hv_currency", c); // survives signup, so ?buy= picks the same checkout
     } catch {}
   };
+  // Also survives signup: a signed-out buyer who chose card over the QR gets the card checkout back.
+  const setCardChoice = (card: boolean) => {
+    try {
+      if (card) localStorage.setItem("hv_pay", "card");
+      else localStorage.removeItem("hv_pay");
+    } catch {}
+  };
 
   useEffect(() => {
     const supabase = createClient();
@@ -178,6 +185,7 @@ export function PricingContent({
   const openQr = (pkg: CreditPackage) => {
     if (!user) {
       chooseCurrency("lkr"); // so the buyer comes back from signup in rupees, whatever their timezone
+      setCardChoice(false);
       return handleBuy(pkg.id); // signup first, then ?buy= reopens this
     }
     trackEvent("qr_pay_open", { package_id: pkg.id });
@@ -188,7 +196,12 @@ export function PricingContent({
   const startCheckout = (packageId: string) => {
     const pkg = CREDIT_PACKAGES.find((p) => p.id === packageId);
     if (currency === "lkr" && user && pkg?.priceLkr) {
-      if (qrFor(pkg)) return openQr(pkg!);
+      let card = false;
+      try {
+        card = localStorage.getItem("hv_pay") === "card";
+      } catch {}
+      setCardChoice(false);
+      if (qrFor(pkg) && !(card && PAYHERE_ENABLED)) return openQr(pkg!);
       if (PAYHERE_ENABLED) return handlePayhere(packageId);
     }
     return handleBuy(packageId);
@@ -331,7 +344,11 @@ export function PricingContent({
                     {PAYHERE_ENABLED && (
                       <button
                         type="button"
-                        onClick={() => (user ? handlePayhere(pkg.id) : handleBuy(pkg.id))}
+                        onClick={() => {
+                          if (user) return handlePayhere(pkg.id);
+                          setCardChoice(true);
+                          handleBuy(pkg.id);
+                        }}
                         disabled={isLoading || !authLoaded}
                         className="mt-2 self-center rounded px-2 py-1 text-sm font-medium text-ink/65 underline underline-offset-4 hover:text-ink disabled:opacity-60"
                       >

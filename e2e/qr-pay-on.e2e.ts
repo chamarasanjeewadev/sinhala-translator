@@ -28,6 +28,15 @@ test.describe("outside Sri Lanka", () => {
     await expect(page).toHaveURL(/\/signup\?package=pack_10$/);
     expect(await page.evaluate(() => localStorage.getItem("hv_currency"))).toBe("lkr");
   });
+
+  test("signed out: 'or pay by card' goes to signup and remembers the card choice", async ({ page }) => {
+    await page.goto("/pricing");
+    await rupees(page);
+    await expect(scanPay(page, "Rs 1,700")).toBeEnabled();
+    await page.getByRole("button", { name: p.qrOrCard }).nth(1).click();
+    await expect(page).toHaveURL(/\/signup\?package=pack_10$/);
+    expect(await page.evaluate(() => localStorage.getItem("hv_pay"))).toBe("card");
+  });
 });
 
 test.describe("signed in", () => {
@@ -68,7 +77,7 @@ test.describe("signed in", () => {
     await dialog.getByLabel(p.qrRefLabel).fill(" ab 123456 ");
     await dialog.getByRole("button", { name: p.qrSubmit }).click();
     await expect(dialog.getByText(p.qrGranted.replace("{credits}", "60"))).toBeVisible();
-    expect(body).toEqual({ packageId: "pack_10", reference: "AB123456" });
+    expect(body).toEqual({ packageId: "pack_10", reference: " ab 123456 " }); // sent as typed; the server normalizes
     await page.keyboard.press("Escape"); // the open modal hides the page from role queries
     await expect(dialog).toHaveCount(0);
     await expect(navCredits(160)).toBeVisible(); // navbar re-fetched without a reload
@@ -76,23 +85,28 @@ test.describe("signed in", () => {
     expectNoConsoleErrors();
   });
 
-  test("a used reference shows qrDuplicate; a bad one never reaches the server", async ({ page }) => {
-    let calls = 0;
+  test("a used reference shows qrDuplicate; a bad one goes to the server (owner alert); a blank one doesn't", async ({ page }) => {
+    const sent: string[] = [];
     await page.route("**/api/qr-pay/claim", (r) => {
-      calls++;
-      return json(r, { key: "qrDuplicate" }, 409);
+      const ref = (r.request().postDataJSON() as { reference: string }).reference;
+      sent.push(ref);
+      return ref === "12" ? json(r, { key: "qrBadReference" }, 400) : json(r, { key: "qrDuplicate" }, 409);
     });
     await page.goto("/pricing");
     await scanPay(page, "Rs 500").click();
     const dialog = page.getByRole("dialog");
+    await dialog.getByLabel(p.qrRefLabel).fill("   ");
+    await dialog.getByRole("button", { name: p.qrSubmit }).click();
+    await expect(dialog.getByText(p.qrBadReference)).toBeVisible();
+    expect(sent).toEqual([]);
     await dialog.getByLabel(p.qrRefLabel).fill("12");
     await dialog.getByRole("button", { name: p.qrSubmit }).click();
     await expect(dialog.getByText(p.qrBadReference)).toBeVisible();
-    expect(calls).toBe(0);
+    expect(sent).toEqual(["12"]);
     await dialog.getByLabel(p.qrRefLabel).fill("FT2612051234");
     await dialog.getByRole("button", { name: p.qrSubmit }).click();
     await expect(dialog.getByText(p.qrDuplicate)).toBeVisible();
-    expect(calls).toBe(1);
+    expect(sent).toEqual(["12", "FT2612051234"]);
   });
 
   test("a broken response shows qrError", async ({ page }) => {
@@ -139,6 +153,20 @@ test.describe("signed in", () => {
       await page.goto("/pricing?buy=pack_10");
       await expect(page.getByRole("dialog").locator('img[src="/pay-qr/rs1700.png"]')).toBeVisible();
       expect(cards).toEqual([]);
+    });
+
+    test("?buy= after choosing card while signed out goes to the card checkout, not the dialog", async ({ page }) => {
+      const cards = await blockCardCheckouts(page);
+      await page.addInitScript(() => {
+        localStorage.setItem("hv_currency", "lkr");
+        if (!sessionStorage.getItem("seeded")) localStorage.setItem("hv_pay", "card"); // first load only
+        sessionStorage.setItem("seeded", "1");
+      });
+      await page.goto("/pricing?buy=pack_10");
+      await expect.poll(() => cards.length).toBe(1);
+      expect(cards[0]).toContain("/api/payhere/checkout");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(await page.evaluate(() => localStorage.getItem("hv_pay"))).toBeNull(); // used once
     });
   });
 });
