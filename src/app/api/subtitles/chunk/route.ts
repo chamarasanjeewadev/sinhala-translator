@@ -8,7 +8,7 @@ import {
   type GeminiSubtitleResult,
 } from "@/lib/gemini-subtitles";
 import { normalizeSegments, offsetSegments } from "@/lib/subtitle-format";
-import { subtitleChunkCredits } from "@/lib/subtitle-billing";
+import { subtitleChunkCredits, subtitleRun } from "@/lib/subtitle-billing";
 import { CHUNK_DURATION_SECONDS, MAX_RETRIES } from "@/lib/constants";
 import type { SubtitleLanguage } from "@/lib/types";
 import { clientPlatform } from "@/lib/client-platform";
@@ -37,6 +37,8 @@ export async function POST(request: Request) {
     totalChunks: number;
     chunkDurationSec?: number;
     language?: SubtitleLanguage;
+    projectId?: unknown;
+    runId?: unknown;
   };
   try {
     body = await request.json();
@@ -66,6 +68,45 @@ export async function POST(request: Request) {
   // 2 credits per started minute of this chunk (4 for a full 120s chunk)
   const chunkCredits = subtitleChunkCredits(chunkDurationSec);
 
+  // One paid run per project. Editors cached from before 2026-12-05 send no
+  // projectId/runId and keep the old, unguarded path until the page reloads.
+  const run = subtitleRun(body.projectId, body.runId);
+  const alreadyGenerated = () =>
+    privateJson(
+      {
+        error: "Subtitles for this video were already made, or are being made in another tab.",
+        code: "SUBTITLES_ALREADY_GENERATED",
+      },
+      { status: 409 }
+    );
+  // Free the project when this request charged nothing, so a retry can claim it.
+  // No-op once any chunk of the run was charged (credits_used > 0).
+  const releaseRun = async () => {
+    if (!run) return;
+    await supabase
+      .from("subtitle_projects")
+      .update({ generation_run_id: null })
+      .eq("id", run.projectId)
+      .eq("generation_run_id", run.runId)
+      .eq("credits_used", 0);
+  };
+
+  if (run) {
+    const { data: claimed, error: claimError } = await supabase.rpc(
+      "claim_subtitle_run",
+      { p_project_id: run.projectId, p_run_id: run.runId }
+    );
+    if (claimError) {
+      console.error("claim_subtitle_run failed:", claimError);
+      reportError(claimError, { route: "subtitles/chunk", userId: user.id, stage: "claim" });
+      return privateJson(
+        { error: "Subtitle generation failed. Please try again." },
+        { status: 500 }
+      );
+    }
+    if (!claimed) return alreadyGenerated();
+  }
+
   // Check credits BEFORE calling the model
   const { data: profile } = await supabase
     .from("profiles")
@@ -74,10 +115,12 @@ export async function POST(request: Request) {
     .single();
 
   if (profile?.is_blocked) {
+    await releaseRun();
     return privateJson({ error: "Account suspended" }, { status: 403 });
   }
 
   if (!profile || profile.credits < chunkCredits) {
+    await releaseRun();
     return privateJson({ error: "Insufficient credits" }, { status: 402 });
   }
 
@@ -107,6 +150,7 @@ export async function POST(request: Request) {
   }
 
   if (lastError || !result) {
+    await releaseRun();
     reportError(lastError, {
       route: "subtitles/chunk",
       userId: user.id,
@@ -149,6 +193,31 @@ export async function POST(request: Request) {
     }
   } catch (err) {
     console.error("gemini_usage insert failed:", err);
+  }
+
+  // Record the chunk (credits + segments) on the project BEFORE deducting, so a
+  // charged run blocks a second paid run even if the editor never saves.
+  if (run) {
+    const { data: recorded, error: recordError } = await supabase.rpc(
+      "record_subtitle_chunk",
+      {
+        p_project_id: run.projectId,
+        p_run_id: run.runId,
+        p_credits: chunkCredits,
+        p_segments: segments,
+      }
+    );
+    if (recordError) {
+      console.error("record_subtitle_chunk failed:", recordError);
+      reportError(recordError, { route: "subtitles/chunk", userId: user.id, stage: "record" });
+      await releaseRun();
+      return privateJson(
+        { error: "Subtitle generation failed. Please try again." },
+        { status: 500 }
+      );
+    }
+    // Another run took the project over; don't charge for this one.
+    if (!recorded) return alreadyGenerated();
   }
 
   // ONLY deduct credits AFTER successful generation

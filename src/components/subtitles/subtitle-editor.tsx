@@ -190,7 +190,6 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
       segments?: SubtitleSegment[];
       style?: SubtitleStyle;
       title?: string;
-      creditsUsed?: number;
       isPartial?: boolean;
     }) => {
       const res = await fetch(`/api/subtitle-projects?id=${project.id}`, {
@@ -229,6 +228,8 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
       const chunkArrays: SubtitleSegment[][] = [];
       let usedCredits = 0;
       let isPartial = false;
+      // The server lets one run per project be charged; this id is the claim.
+      const runId = crypto.randomUUID();
 
       for (let i = 0; i < chunks.length; i++) {
         if (cancelledRef.current) break;
@@ -244,9 +245,20 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
             totalChunks: chunks.length,
             chunkDurationSec: chunks[i].durationSec,
             language: project.language,
+            projectId: project.id,
+            runId,
           }),
         });
 
+        if (res.status === 409) {
+          // Refused before charging: already generated, or another tab is generating it.
+          toast.error(d.alreadyGenerated);
+          if (!(await stopIfAlreadyGenerated())) {
+            trackEvent("subtitles_duplicate_blocked", { stage: "in_progress", chunk: i });
+          }
+          setGenState("idle");
+          return;
+        }
         if (res.status === 402) {
           isPartial = true;
           trackEvent("credits_blocked", { feature: "subtitles", stage: "mid_run", chunk: i });
@@ -269,6 +281,9 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
         chunkArrays.push(data.segments);
         usedCredits += subtitleChunkCredits(chunks[i].durationSec);
         setCredits(data.creditsRemaining);
+        // The server already saved this chunk; an autosave here could land after the
+        // next chunk's server append and drop it.
+        skipNextAutosaveRef.current = true;
         setSegments(mergeChunkSegments(chunkArrays));
       }
 
@@ -281,11 +296,8 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
       const finalSegments = mergeChunkSegments(chunkArrays);
       setSegments(finalSegments);
       skipNextAutosaveRef.current = true;
-      const saved = await persistProject({
-        segments: finalSegments,
-        creditsUsed: usedCredits,
-        isPartial,
-      });
+      // credits_used is recorded by the server per chunk, not sent from here.
+      const saved = await persistProject({ segments: finalSegments, isPartial });
       // shortcut: logged only, the user still sees the success toast; surface it in the UI if this shows up.
       if (!saved) trackEvent("subtitles_failed", { stage: "save", credits: usedCredits });
       setGenState("idle");
@@ -298,7 +310,7 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
       toast.error(d.generationFailed);
       setGenState("idle");
     }
-  }, [videoFile, analyzeResult, project.language, persistProject, stopIfAlreadyGenerated, d.noAudioTrack, d.insufficientCredits, d.generationFailed, d.generated, d.generatedPartial]);
+  }, [videoFile, analyzeResult, project.id, project.language, persistProject, stopIfAlreadyGenerated, d.alreadyGenerated, d.noAudioTrack, d.insufficientCredits, d.generationFailed, d.generated, d.generatedPartial]);
 
   // ── Autosave (debounced) ─────────────────────────────────────────────
 
