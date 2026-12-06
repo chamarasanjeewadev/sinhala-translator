@@ -10,6 +10,7 @@ import { freeCharsUsed } from "@/lib/tts-usage";
 import {
   CUSTOM_VOICE,
   DEFAULT_TTS_VOICE,
+  OWN_VOICE_PAUSED,
   TTS_FREE_CHARS,
   TTS_MAX_CHARS,
   isTtsVoice,
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
     data: { user },
   } = await supabase.auth.getUser(bearerToken);
   if (!user) {
-    return privateJson({ signedIn: false, freeCharsLeft: TTS_FREE_CHARS, credits: 0, customVoice: false, canCreateVoice: false });
+    return privateJson({ signedIn: false, freeCharsLeft: TTS_FREE_CHARS, credits: 0, customVoice: false, canCreateVoice: false, voicePaused: OWN_VOICE_PAUSED });
   }
 
   try {
@@ -42,6 +43,7 @@ export async function GET(request: Request) {
       credits: profile?.credits ?? 0,
       customVoice: !!customId,
       canCreateVoice: await canCreateCustomVoice(user.id, !!profile?.is_admin),
+      voicePaused: OWN_VOICE_PAUSED && !profile?.is_admin,
     });
   } catch (err) {
     reportError(err, { route: "text-to-speech:status", userId: user.id });

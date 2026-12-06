@@ -39,6 +39,7 @@ export function Footer({ locale, dict }: FooterProps) {
     { href: "/blog", label: d.footerBlog },
     { href: "/pricing", label: d.footerPricing },
     { href: "/reviews", label: d.footerReviews },
+    { href: "/feature-requests", label: d.footerFeatureRequests },
     { href: "/developers", label: d.footerApi },
   ];
   const account = [

@@ -7,8 +7,16 @@
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
 export const VOICE_MODEL = "gemini-3.8-flash-tts"; // the model Google's replication docs create voices with
 
-/** Google could not verify the recordings (wrong consent line, different speaker, synthetic audio…). */
-export class VoiceRejectedError extends Error {}
+export type VoiceRejection = "VOICE_REJECTED_MINOR" | "VOICE_REJECTED_MISMATCH" | "VOICE_REJECTED";
+
+/** Google could not verify the recordings (a minor's voice, different speakers, wrong consent line, synthetic audio…). */
+export class VoiceRejectedError extends Error {
+  readonly code: VoiceRejection;
+  constructor(detail: string) {
+    super(`Voice rejected: ${detail}`);
+    this.code = /minor/i.test(detail) ? "VOICE_REJECTED_MINOR" : /mismatch/i.test(detail) ? "VOICE_REJECTED_MISMATCH" : "VOICE_REJECTED";
+  }
+}
 
 function toBase64(bytes: Uint8Array): string {
   let bin = "";
@@ -44,8 +52,8 @@ export async function createReplicatedVoice(opts: {
     }),
   });
   if (!res.ok) {
-    const detail = (await res.text()).slice(0, 300);
-    if (res.status === 400) throw new VoiceRejectedError(`Voice rejected: ${detail}`);
+    const detail = (await res.text()).slice(0, 600);
+    if (res.status === 400) throw new VoiceRejectedError(detail);
     throw new Error(`Gemini voice create error ${res.status}: ${detail}`);
   }
   const { id } = (await res.json()) as { id?: string };

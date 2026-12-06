@@ -71,8 +71,9 @@ for (const path of ["/sinhala-text-to-speech", "/sinhala-voice-clone"]) {
     const my = en.textToSpeech.myVoice;
     // The panel heading; /sinhala-voice-clone's hero badge carries the same words.
     await expect(page.getByRole("paragraph").filter({ hasText: new RegExp(`^${my.title}$`) })).toBeVisible();
-    // Signed out: the call to action asks to log in rather than record.
-    await expect(page.getByRole("button", { name: my.loginNeeded })).toBeVisible();
+    // Own voice is paused for everyone: the card says so and points at the vote board.
+    // first(): /sinhala-voice-clone also has the notice banner link above the card.
+    await expect(page.getByRole("link", { name: my.pausedVote }).first()).toBeVisible();
   });
 }
 

@@ -39,7 +39,7 @@ export type TtsToolLabels = Record<
 
 // Out-of-credits prompt offers the cheapest pack; price and size come from CREDIT_PACKAGES.
 const STARTER = CREDIT_PACKAGES.reduce((a, b) => (b.price < a.price ? b : a));
-type Status = { signedIn: boolean; freeCharsLeft: number; credits: number; customVoice: boolean; canCreateVoice: boolean };
+type Status = { signedIn: boolean; freeCharsLeft: number; credits: number; customVoice: boolean; canCreateVoice: boolean; voicePaused: boolean };
 
 // One colour pair per voice so each one is recognisable at a glance.
 const VOICE_HUE: Record<TtsVoice, [string, string]> = {
@@ -95,6 +95,7 @@ export function TtsTool({
   signupHref,
   loginHref,
   pricingHref,
+  voteHref,
 }: {
   labels: TtsToolLabels;
   myVoice: MyVoiceLabels;
@@ -102,6 +103,7 @@ export function TtsTool({
   signupHref: string;
   loginHref: string;
   pricingHref: string;
+  voteHref: string;
 }) {
   const [text, setText] = useState("");
   const [voice, setVoice] = useState<TtsVoice | typeof CUSTOM_VOICE>(DEFAULT_TTS_VOICE);
@@ -232,6 +234,7 @@ export function TtsTool({
       setStatus((s) => ({
         customVoice: false,
         canCreateVoice: false,
+        voicePaused: true,
         ...s,
         signedIn: true,
         freeCharsLeft: Number(res.headers.get("X-Tts-Free-Chars-Left") ?? 0),
@@ -398,6 +401,7 @@ export function TtsTool({
             status={status}
             selected={voice === CUSTOM_VOICE}
             pricingHref={pricingHref}
+            voteHref={voteHref}
             onSelect={() => setVoice(CUSTOM_VOICE)}
             onChanged={() => void loadStatus()}
             onRemoved={() => setVoice(DEFAULT_TTS_VOICE)}

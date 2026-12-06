@@ -11,11 +11,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe("Sinhala text to speech", () => {
-  const signedInStatus = { signedIn: true, freeCharsLeft: 700, credits: 5, customVoice: false, canCreateVoice: false };
+  const signedInStatus = { signedIn: true, freeCharsLeft: 700, credits: 5, customVoice: false, canCreateVoice: false, voicePaused: false };
 
   test("signed out: Generate opens the sign-up gate, no API call", async ({ page }) => {
     await page.goto("/sinhala-text-to-speech");
-    await expect(page.getByRole("button", { name: my.loginNeeded })).toBeVisible(); // status loaded
+    await expect(page.getByRole("link", { name: my.pausedVote })).toBeVisible(); // status loaded (own voice is paused for everyone)
     await page.getByPlaceholder(tts.ui.placeholder).fill("ආයුබෝවන්");
     await page.getByRole("button", { name: tts.ui.generate }).click();
     await expect(page.getByRole("alert").getByText(tts.ui.loginTitle)).toBeVisible();
@@ -50,6 +50,14 @@ test.describe("Sinhala text to speech", () => {
     await box.click();
     await page.keyboard.type("mama ");
     await expect(box).toHaveValue("මම ");
+  });
+
+  test("own voice: paused shows the vote link and no create button", async ({ page }) => {
+    await page.route("**/api/text-to-speech", (route) => json(route, { ...signedInStatus, voicePaused: true }));
+    await page.goto("/sinhala-text-to-speech");
+    await expect(page.getByText(my.paused)).toBeVisible();
+    await expect(page.getByRole("link", { name: my.pausedVote })).toHaveAttribute("href", "/feature-requests");
+    await expect(page.getByRole("button", { name: my.create })).toHaveCount(0);
   });
 
   test("own voice: not unlocked before a purchase", async ({ page }) => {
