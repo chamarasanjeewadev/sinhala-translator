@@ -110,7 +110,7 @@ describe("POST /api/qr-pay/claim", () => {
 
   it.each([
     ["an unknown pack", { packageId: "pack_free", reference: "FT24120098" }],
-    ["a bad reference", { packageId: "pack_10", reference: "<script>" }],
+    ["a blank reference", { packageId: "pack_10", reference: "   " }],
     ["a non-string reference", { packageId: "pack_10", reference: 24120098 }],
     ["a missing reference", { packageId: "pack_10" }],
     ["a null body", "null"],
@@ -122,6 +122,20 @@ describe("POST /api/qr-pay/claim", () => {
     expect(await res.json()).toEqual({ key: "qrBadReference" });
     expect(rpc).not.toHaveBeenCalled();
     expect(notifyOwner).not.toHaveBeenCalled();
+  });
+
+  it("400s a reference we don't accept, but tells the owner what was typed", async () => {
+    const POST = await load();
+    const res = await POST(claim({ packageId: "pack_10", reference: " Txn#4471 " }));
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ key: "qrBadReference" });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(notifyOwner).toHaveBeenCalledTimes(1);
+    const text = notifyOwner.mock.calls[0][0] as string;
+    expect(text).toContain("REFUSED (qrBadReference)");
+    expect(text).toContain('Ref: "Txn#4471" (typed; not a reference we accept)');
+    expect(text).toContain("Rs 1700 · Starter (60 credits)");
+    expect(text).toContain("profile@example.com");
   });
 
   it("claims with the server's pack values and the normalized reference, then alerts the owner", async () => {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { t } from "@/lib/i18n/utils";
-import { QR_IMAGES, normalizeReference } from "@/lib/qr-pay";
+import { QR_IMAGES } from "@/lib/qr-pay";
 import type { CreditPackage } from "@/lib/types";
 import { BTN_PRIMARY, BTN_SECONDARY, lkrPrice } from "./pricing-content";
 
@@ -49,8 +49,8 @@ export function QrPayDialog({
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ref = normalizeReference(reference);
-    if (!ref) return setResultKey("qrBadReference");
+    // Only an empty field stops here: the server checks the format and tells the owner what was typed.
+    if (!reference.trim()) return setResultKey("qrBadReference");
     setBusy(true);
     setResultKey(null);
     let key = "qrError";
@@ -58,7 +58,7 @@ export function QrPayDialog({
       const res = await fetch("/api/qr-pay/claim", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ packageId: pkg.id, reference: ref }),
+        body: JSON.stringify({ packageId: pkg.id, reference }),
       });
       const data = (await res.json().catch(() => null)) as { status?: string; key?: string } | null;
       if (data?.key && KEYS.includes(data.key)) key = data.key;

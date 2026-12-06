@@ -24,8 +24,10 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as { packageId?: unknown; reference?: unknown } | null;
   // Credits, amount and name come from our pack list only: the RPC trusts whatever it is given.
   const pkg = CREDIT_PACKAGES.find((p) => p.id === body?.packageId);
-  const ref = typeof body?.reference === "string" ? normalizeReference(body.reference) : null;
-  if (!pkg?.priceLkr || !ref) return privateJson({ key: "qrBadReference" }, { status: 400 });
+  const typed = typeof body?.reference === "string" ? body.reference.trim() : "";
+  // A tampered body (no pack, nothing typed) is refused without an alert.
+  if (!pkg?.priceLkr || !typed) return privateJson({ key: "qrBadReference" }, { status: 400 });
+  const ref = normalizeReference(typed);
 
   const admin = createAdminClient();
   // notifyOwner never throws, so a Telegram outage can't change the response.
@@ -33,7 +35,7 @@ export async function POST(request: Request) {
     notifyOwner(
       `${head}\n` +
         `Rs ${pkg.priceLkr} · ${pkg.name} (${pkg.credits} credits)\n` +
-        `Ref: ${ref}\n` +
+        `Ref: ${ref ?? `"${typed.slice(0, 60)}" (typed; not a reference we accept)`}\n` +
         `User: ${await userEmail(admin, user.id)}\n` +
         `https://admin.helavoice.lk/qr-payments`
     );
@@ -42,6 +44,8 @@ export async function POST(request: Request) {
     await tellOwner(`⚠️ QR claim REFUSED (${key}) — buyer may have paid`);
     return privateJson({ key }, { status });
   };
+  // The bank's real reference format may differ from ours: the owner sees what was typed.
+  if (!ref) return refuse("qrBadReference", 400);
 
   let rpc: { success: boolean; status?: string; error_code?: string };
   try {
