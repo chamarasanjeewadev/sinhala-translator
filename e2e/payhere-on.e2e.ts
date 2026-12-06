@@ -93,8 +93,10 @@ test.describe("in Sri Lanka time", () => {
       });
       await page.goto("/pricing");
       await expectCurrency(page, p.currencyLkr);
-      await expect(buy60(page)).toBeEnabled();
-      await buy60(page).click();
+      // QR pay is on here too, so PayHere is the "or pay by card" option under Scan & pay.
+      const card = page.getByRole("group", { name: "Starter" }).getByRole("button", { name: p.qrOrCard });
+      await expect(card).toBeEnabled();
+      await card.click();
       await expect(page).toHaveURL("https://sandbox.payhere.lk/pay/checkout");
 
       const url = PAYHERE_E2E.url;

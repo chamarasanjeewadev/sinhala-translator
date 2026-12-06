@@ -2,6 +2,15 @@ import { CreditPackage } from "./types";
 
 // priceLkr (PayHere): USD price at the CBSL rate 332.9505 (4 Dec 2026), rounded up to Rs 50; owner-approved method 2026-12-05.
 export const CREDIT_PACKAGES: CreditPackage[] = [
+  // Web-only entry pack (no App Store product). Rs 500 is a set price, not the CBSL conversion above.
+  {
+    id: "pack_mini",
+    name: "Mini",
+    credits: 15,
+    price: 200,
+    priceDisplay: "$2",
+    priceLkr: 500,
+  },
   {
     id: "pack_10",
     name: "Starter",

@@ -13,9 +13,11 @@ const remote = !!process.env.BASE_URL;
 const baseURL = process.env.BASE_URL ?? "http://localhost:3100";
 // @live specs call real Gemini/Google (costs money): opt in with `yarn test:e2e:live`.
 const live = !!process.env.E2E_LIVE;
-// PayHere sits behind a build-time flag (NEXT_PUBLIC_PAYHERE_MODE), so its flag-on specs
-// get a second `next dev` on 3112; 3100 runs with the flag off, as live does today.
+// PayHere and QR pay sit behind build-time flags (NEXT_PUBLIC_PAYHERE_MODE, NEXT_PUBLIC_QR_PAY), so
+// their flag-on specs get a second `next dev` on 3112; 3100 runs with both off, as live does today.
 const payhere = !remote && !live;
+// QR pay on with PayHere off, the likely launch setup, gets a third server.
+const QR_ONLY_URL = "http://localhost:3113";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -42,7 +44,7 @@ export default defineConfig({
       name: "chromium",
       // *.e2e.ts so vitest's default *.spec/*.test glob never picks these up.
       testMatch: /.*\.e2e\.ts$/,
-      testIgnore: /payhere-on\.e2e\.ts$/,
+      testIgnore: /((payhere|qr-pay)-on|qr-pay-only)\.e2e\.ts$/,
       use: { ...devices["Desktop Chrome"] },
       dependencies: remote ? [] : ["setup"],
       // Against a deployed site only the read-only public smoke runs. Filters sit on this
@@ -54,8 +56,14 @@ export default defineConfig({
       ? [
           {
             name: "payhere-on",
-            testMatch: /payhere-on\.e2e\.ts$/,
+            testMatch: /(payhere|qr-pay)-on\.e2e\.ts$/,
             use: { ...devices["Desktop Chrome"], baseURL: PAYHERE_E2E.url },
+            dependencies: ["setup"],
+          },
+          {
+            name: "qr-only",
+            testMatch: /qr-pay-only\.e2e\.ts$/,
+            use: { ...devices["Desktop Chrome"], baseURL: QR_ONLY_URL },
             dependencies: ["setup"],
           },
         ]
@@ -69,7 +77,7 @@ export default defineConfig({
           url: baseURL,
           reuseExistingServer: true,
           timeout: 180_000,
-          env: { NEXT_PUBLIC_PAYHERE_MODE: "off" }, // beats .env.local: flag off
+          env: { NEXT_PUBLIC_PAYHERE_MODE: "off", NEXT_PUBLIC_QR_PAY: "off" }, // beats .env.local: flags off
         },
         ...(payhere
           ? [
@@ -81,11 +89,19 @@ export default defineConfig({
                 env: {
                   E2E_DIST_DIR: ".next/e2e-payhere", // next dev locks its dist dir; two servers need two
                   NEXT_PUBLIC_PAYHERE_MODE: "sandbox",
+                  NEXT_PUBLIC_QR_PAY: "on",
                   NEXT_PUBLIC_APP_URL: PAYHERE_E2E.url, // sandbox only switches on for a localhost app URL
                   PAYHERE_MERCHANT_ID: PAYHERE_E2E.merchantId,
                   PAYHERE_MERCHANT_SECRET: PAYHERE_E2E.secret,
                   PAYHERE_NOTIFY_URL: "",
                 },
+              },
+              {
+                command: `yarn next dev --port ${new URL(QR_ONLY_URL).port}`,
+                url: QR_ONLY_URL,
+                reuseExistingServer: false,
+                timeout: 180_000,
+                env: { E2E_DIST_DIR: ".next/e2e-qr-only", NEXT_PUBLIC_PAYHERE_MODE: "off", NEXT_PUBLIC_QR_PAY: "on" },
               },
             ]
           : []),
