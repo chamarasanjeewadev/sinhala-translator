@@ -1,5 +1,25 @@
 import { describe, it, expect } from "vitest";
-import { hasSavedSubtitles, subtitleChunkCredits } from "../subtitle-billing";
+import { hasSavedSubtitles, subtitleChunkCredits, subtitleRun } from "../subtitle-billing";
+
+describe("subtitleRun", () => {
+  const p = "3f0c8a52-1b2c-4d3e-8f90-0123456789ab";
+  const r = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE";
+
+  it("accepts a project and run UUID", () => {
+    expect(subtitleRun(p, r)).toEqual({ projectId: p, runId: r });
+  });
+
+  it("is null for old editors that send neither", () => {
+    expect(subtitleRun(undefined, undefined)).toBeNull();
+  });
+
+  it("is null when either id is missing or not a UUID", () => {
+    expect(subtitleRun(p, undefined)).toBeNull();
+    expect(subtitleRun(undefined, r)).toBeNull();
+    expect(subtitleRun(p, "1; drop table x")).toBeNull();
+    expect(subtitleRun(123, r)).toBeNull();
+  });
+});
 
 describe("subtitleChunkCredits", () => {
   it("charges 2 credits per started minute", () => {
