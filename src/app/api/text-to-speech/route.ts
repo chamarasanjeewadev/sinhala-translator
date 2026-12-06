@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       credits: profile?.credits ?? 0,
       customVoice: !!customId,
       canCreateVoice: await canCreateCustomVoice(user.id, !!profile?.is_admin),
-      voicePaused: OWN_VOICE_PAUSED && !profile?.is_admin,
+      voicePaused: OWN_VOICE_PAUSED,
     });
   } catch (err) {
     reportError(err, { route: "text-to-speech:status", userId: user.id });
@@ -117,7 +117,8 @@ export async function POST(request: Request) {
   }
 
   // Check the balance BEFORE paying Gemini for the audio.
-  const charge = ttsCharge(text.length, used);
+  // The custom voice runs on the pricier model, so it never uses the free allowance: credits only.
+  const charge = ttsCharge(text.length, wantsCustom ? TTS_FREE_CHARS : used);
   if (profile.credits < charge.credits) {
     return privateJson(
       { error: "Insufficient credits", code: "INSUFFICIENT_CREDITS", creditsNeeded: charge.credits },
