@@ -32,7 +32,7 @@
       "transcribe": "1 credit per {chunkMin} minutes of audio",
       "subtitles": "2 credits a minute of video",
       "textToSpeech": "700 characters free, then credits",
-      "voiceClone": "Unlocks with your first credit purchase",
+      "voiceClone": "Paused for now. Vote to bring it back",
       "scanToText": "3 pages free, then 1 credit a page",
       "translate": "Typing is free, speaking uses credits",
       "voiceTyping": "Speak and it types Sinhala",
@@ -122,7 +122,7 @@
       },
       {
         "q": "Can HelaVoice turn Sinhala text into speech?",
-        "a": "Yes, with a separate tool. Our Sinhala text to speech tool reads typed Sinhala aloud in a choice of women’s and men’s voices, or your own voice, and you can download the audio as a WAV file."
+        "a": "Yes, with a separate tool. Our Sinhala text to speech tool reads typed Sinhala aloud in a choice of women’s and men’s voices, and you can download the audio as a WAV file."
       },
       {
         "q": "How accurate is HelaVoice for Sinhala speech-to-text?",
@@ -150,6 +150,7 @@
     "footerSiEn": "Sinhala to English",
     "footerTts": "Sinhala Text to Speech",
     "footerVoiceClone": "Sinhala Voice Clone",
+    "footerFeatureRequests": "Suggest a feature",
     "footerScan": "Sinhala Scan to Text",
     "footerVoiceTyping": "Sinhala Voice Typing",
     "footerAudioToText": "Sinhala Audio to Text",
@@ -382,7 +383,7 @@
       "singlishTool": "Type Sinhala with English letters (mama → මම) and copy it anywhere.",
       "translate": "Translate between English and Sinhala, and listen to the result.",
       "textToSpeech": "Turn Sinhala text into natural speech and download the audio.",
-      "voiceClone": "Record 20 seconds once, then turn any Sinhala text into speech in your own voice.",
+      "voiceClone": "Paused for now. Record 20 seconds once, then turn any Sinhala text into speech in your own voice.",
       "scanToText": "Photograph or scan a Sinhala page and get editable text back.",
       "qrGenerator": "Make a QR code with your logo and colours, free.",
       "voiceTyping": "Speak in Sinhala and watch your words appear as text, free."
@@ -1270,7 +1271,7 @@
       },
       {
         "q": "Which voices are available?",
-        "a": "Women’s and men’s voices with different characters — firm, breezy, youthful, warm, upbeat and more. Press play to hear each one before you choose. After your first credit purchase you can also record about 20 seconds and use your own voice."
+        "a": "Women’s and men’s voices with different characters — firm, breezy, youthful, warm, upbeat and more. Press play to hear each one before you choose. Using your own voice is paused for now."
       }
     ],
     "ctaTitle": "Need Sinhala speech turned into text?",
@@ -1307,12 +1308,53 @@
       "gone": "Your voice expired after a year without use. Please record it again.",
       "loginNeeded": "Log in to create your own voice",
       "failed": "Could not complete that. Please try again.",
-      "buyCredits": "Buy credits"
+      "buyCredits": "Buy credits",
+      "paused": "Your own voice is paused. Google's voice check keeps rejecting real recordings, so we've switched it off until that's sorted. If you want it back, vote for it. Votes tell us what to build next.",
+      "pausedVote": "Vote to bring it back",
+      "rejectedMinor": "Google's safety check thinks this recording is a child's voice, so it can't make a voice from it. Use an adult voice, speak at your normal pace in a quiet room, and try again.",
+      "rejectedMismatch": "Google says the two recordings don't sound like the same person. Use the same microphone and the same voice for both."
+    }
+  },
+  "featureRequests": {
+    "metaTitle": "Suggest a feature and vote | HelaVoice",
+    "metaDescription": "Tell us what to build next. Suggest a feature, or vote for the ones you want. Votes help us decide what to build next.",
+    "title": "What should we build next?",
+    "subtitle": "Suggest a feature, or vote for the ones you want. Your votes help us decide what to build next.",
+    "loginPrompt": "Log in to suggest features and vote.",
+    "logIn": "Log in",
+    "signUp": "Sign up",
+    "formTitle": "Suggest a feature",
+    "titleLabel": "Short title",
+    "titlePlaceholder": "e.g. Download subtitles as .vtt",
+    "descLabel": "Details (optional)",
+    "descPlaceholder": "What would you use it for?",
+    "submit": "Add suggestion",
+    "submitting": "Adding…",
+    "added": "Thanks! Your suggestion is on the board with your vote.",
+    "limitReached": "You've reached the limit of {max} suggestions.",
+    "listTitle": "Most wanted",
+    "votesOne": "{n} vote",
+    "votesMany": "{n} votes",
+    "vote": "Vote",
+    "voted": "Voted",
+    "empty": "No suggestions yet. Be the first.",
+    "loading": "Loading…",
+    "failed": "Could not complete that. Please try again.",
+    "adminStatus": "Status",
+    "statuses": {
+      "open": "Open",
+      "planned": "Planned",
+      "building": "Building",
+      "shipped": "Shipped",
+      "declined": "Not planned",
+      "hidden": "Hidden"
     }
   },
   "voiceClone": {
+    "pausedNotice": "This feature is paused for now. Google's voice check keeps rejecting real recordings, so we've switched it off until that's sorted.",
+    "pausedLink": "Vote to bring it back",
     "metaTitle": "Sinhala Voice Clone – Any Sinhala Text in Your Own Voice",
-    "metaDescription": "Record about 20 seconds of your voice and HelaVoice reads any Sinhala text aloud in it. Download the audio as a WAV file. Unlocks with your first credit purchase.",
+    "metaDescription": "Record about 20 seconds of your voice and HelaVoice reads any Sinhala text aloud in it. Download the audio as a WAV file. Paused for now.",
     "heroBadge": "Your own voice",
     "heroTitle": "Sinhala text, spoken in your own voice",
     "heroSubtitle": "Record yourself once, for about 20 seconds. After that, type any Sinhala or Singlish text and download it as audio that sounds like you.",
@@ -1349,7 +1391,7 @@
       },
       {
         "q": "What does it cost?",
-        "a": "Creating your voice is free once you have paid for any credit pack (free or promo credits don't count). Speaking costs the same as our other voices: 1 credit for every {chars} characters started, which is about a minute of audio."
+        "a": "Creating voices is paused for now. When it comes back, creating your voice will be free once you have paid for any credit pack (free or promo credits don't count). Speaking costs the same as our other voices: 1 credit for every {chars} characters started, which is about a minute of audio."
       },
       {
         "q": "Can I clone someone else's voice?",
@@ -1482,7 +1524,7 @@
       },
       "voiceClone": {
         "label": "Sinhala voice clone",
-        "desc": "Speak any Sinhala text in your own voice, from a 20-second recording."
+        "desc": "Paused for now. Speak any Sinhala text in your own voice, from a 20-second recording."
       }
     }
   },

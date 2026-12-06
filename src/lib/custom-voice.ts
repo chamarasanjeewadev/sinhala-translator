@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { OWN_VOICE_PAUSED } from "@/lib/text-to-speech";
 
 // tts_custom_voices is service-role only (see the 2026-11 own-voice migration):
 // one row per user holding the Gemini voice_… id of their replicated voice.
@@ -21,6 +22,7 @@ export async function getCustomVoiceId(userId: string): Promise<string | null> {
  */
 export async function canCreateCustomVoice(userId: string, isAdmin: boolean): Promise<boolean> {
   if (isAdmin) return true;
+  if (OWN_VOICE_PAUSED) return false;
   const { data, error } = await createAdminClient()
     .from("purchases")
     .select("id")

@@ -15,13 +15,14 @@ export type MyVoiceLabels = Record<
   | "title" | "subtitle" | "card" | "cardSub" | "create" | "redo" | "remove" | "removeConfirm" | "removed"
   | "help" | "step1" | "passage" | "step2" | "record" | "stop" | "recordAgain" | "processing" | "agree"
   | "save" | "saving" | "cancel" | "created" | "gone" | "tooShort" | "micError" | "rejected" | "notAllowed" | "capacity"
-  | "loginNeeded" | "failed" | "buyCredits",
+  | "loginNeeded" | "failed" | "buyCredits" | "paused" | "pausedVote" | "rejectedMinor" | "rejectedMismatch",
   string
 >;
 
-export type MyVoiceStatus = { signedIn: boolean; customVoice: boolean; canCreateVoice: boolean };
+export type MyVoiceStatus = { signedIn: boolean; customVoice: boolean; canCreateVoice: boolean; voicePaused: boolean };
 
-type Clip = { wav: Blob; seconds: number; url: string };
+// ms/mime: what the browser recorded, sent along so a rejected clip can be traced (the audio itself is never kept).
+type Clip = { wav: Blob; seconds: number; url: string; ms: number; mime: string };
 
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc3dd]";
 const pill = `inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${focus}`;
@@ -66,7 +67,10 @@ function ClipRecorder({
     let stream: MediaStream;
     let rec: MediaRecorder;
     try {
-      streamRef.current = stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream = await navigator.mediaDevices.getUserMedia({
+        // Google asks for an unmodified recording; browser echo/noise/gain processing alters the voice.
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+      });
       rec = new MediaRecorder(stream);
     } catch {
       release();
@@ -74,13 +78,14 @@ function ClipRecorder({
     }
     const parts: Blob[] = [];
     rec.ondataavailable = (e) => e.data.size > 0 && parts.push(e.data);
+    const t0 = Date.now();
     rec.onstop = async () => {
       release();
       setState("processing");
       try {
         const out = await toReplicationWav(new Blob(parts, { type: rec.mimeType }));
         if (out.seconds < minSeconds) toast.error(l.tooShort.replace("{min}", String(minSeconds)));
-        else onClip({ ...out, url: URL.createObjectURL(out.wav) });
+        else onClip({ ...out, url: URL.createObjectURL(out.wav), ms: Date.now() - t0, mime: rec.mimeType });
       } catch {
         toast.error(l.failed);
       } finally {
@@ -91,7 +96,6 @@ function ClipRecorder({
     rec.start();
     setElapsed(0);
     setState("recording");
-    const t0 = Date.now();
     timerRef.current = setInterval(() => {
       const s = (Date.now() - t0) / 1000;
       setElapsed(s);
@@ -125,12 +129,13 @@ function ClipRecorder({
 }
 
 export function MyVoice({
-  labels: l, status, selected, pricingHref, onSelect, onChanged, onRemoved, onNeedLogin,
+  labels: l, status, selected, pricingHref, voteHref, onSelect, onChanged, onRemoved, onNeedLogin,
 }: {
   labels: MyVoiceLabels;
   status: MyVoiceStatus | null;
   selected: boolean;
   pricingHref: string;
+  voteHref: string;
   onSelect: () => void;
   onChanged: () => void; // re-read status after create / delete
   onRemoved: () => void; // the user deleted the voice they had selected
@@ -163,11 +168,15 @@ export function MyVoice({
       const body = new FormData();
       body.append("source", source.wav, "source.wav");
       body.append("consent", consent.wav, "consent.wav");
+      body.append("meta", JSON.stringify({ source: { ms: source.ms, mime: source.mime }, consent: { ms: consent.ms, mime: consent.mime } }));
       const res = await fetch("/api/text-to-speech/voice", { method: "POST", body });
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { code?: string } | null;
         const byCode: Record<string, string> = {
           VOICE_REJECTED: l.rejected,
+          VOICE_REJECTED_MINOR: l.rejectedMinor,
+          VOICE_REJECTED_MISMATCH: l.rejectedMismatch,
+          VOICE_PAUSED: l.paused,
           VOICE_NOT_ALLOWED: l.notAllowed,
           VOICE_CAPACITY: l.capacity,
         };
@@ -229,15 +238,24 @@ export function MyVoice({
               {selected && <Check className="h-4 w-4 shrink-0 text-[#e0b9ff]" aria-hidden />}
             </button>
           </div>
-          <button type="button" onClick={() => setOpen(true)} className={ghost}>
-            <Mic className="h-3.5 w-3.5" aria-hidden />
-            {l.redo}
-          </button>
+          {status.canCreateVoice && (
+            <button type="button" onClick={() => setOpen(true)} className={ghost}>
+              <Mic className="h-3.5 w-3.5" aria-hidden />
+              {l.redo}
+            </button>
+          )}
           <button type="button" onClick={remove} className={ghost}>
             <Trash2 className="h-3.5 w-3.5" aria-hidden />
             {l.remove}
           </button>
         </div>
+      ) : status.voicePaused ? (
+        <p className="mt-3 text-xs leading-relaxed text-ink/70">
+          {l.paused}{" "}
+          <Link href={voteHref} className="font-semibold underline underline-offset-2">
+            {l.pausedVote}
+          </Link>
+        </p>
       ) : !status.signedIn ? (
         <button type="button" onClick={onNeedLogin} className={`${ghost} mt-3`}>
           <Mic className="h-3.5 w-3.5" aria-hidden />

@@ -93,6 +93,7 @@ export default async function SinhalaTextToSpeechPage({ params }: Props) {
           signupHref={lp("/signup")}
           loginHref={lp("/login")}
           pricingHref={lp("/pricing")}
+          voteHref={lp("/feature-requests")}
         />
       </section>
 
