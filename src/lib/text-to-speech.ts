@@ -53,8 +53,9 @@ export const CUSTOM_VOICE_CONSENT_MAX_SECONDS = 15;
 export const CUSTOM_VOICE_CONSENT_TEXT =
   "I am the owner of this voice and I consent to Google using this voice to create a synthetic voice model.";
 // Paused 2026-12-06: Google's voice check rejects real adult recordings ("appears to contain a minor's
-// voice", prod logs), so creating a voice is off for everyone but admins, who keep testing. Voices that
-// already exist keep speaking. Flip to false once a real recording passes on prod.
+// voice", prod logs), so creating a voice is off for everyone, admins included (the admin bypass was
+// removed 2026-12-06). Voices that already exist keep speaking, paid in credits only. Flip to false
+// once a real recording passes on prod.
 export const OWN_VOICE_PAUSED = true;
 // Google caps a project at 200 stored voices; stop signups of new ones before that.
 export const CUSTOM_VOICE_MAX_TOTAL = 180;

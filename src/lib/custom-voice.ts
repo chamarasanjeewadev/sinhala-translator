@@ -21,8 +21,8 @@ export async function getCustomVoiceId(userId: string): Promise<string | null> {
  * ledger also logs free promo codes and $0 checkouts as "purchase".
  */
 export async function canCreateCustomVoice(userId: string, isAdmin: boolean): Promise<boolean> {
+  if (OWN_VOICE_PAUSED) return false; // off for everyone, admins too: Google rejects the recordings
   if (isAdmin) return true;
-  if (OWN_VOICE_PAUSED) return false;
   const { data, error } = await createAdminClient()
     .from("purchases")
     .select("id")

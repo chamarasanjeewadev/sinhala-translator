@@ -69,9 +69,9 @@ describe("feature board copy", () => {
 });
 
 describe("own voice pause", () => {
-  it("is on, and only admins can still create (neither path touches the database)", async () => {
+  it("is on, and nobody can create, admins included (neither path touches the database)", async () => {
     expect(OWN_VOICE_PAUSED).toBe(true);
-    expect(await canCreateCustomVoice("any-user", true)).toBe(true);
+    expect(await canCreateCustomVoice("any-user", true)).toBe(false);
     expect(await canCreateCustomVoice("any-user", false)).toBe(false);
   });
 });

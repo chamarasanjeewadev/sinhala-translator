@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   try {
     const { data: profile } = await admin.from("profiles").select("is_admin, is_blocked").eq("id", user.id).single();
     if (!profile || profile.is_blocked) return privateJson({ error: "Account suspended" }, { status: 403 });
-    if (OWN_VOICE_PAUSED && !profile.is_admin) {
+    if (OWN_VOICE_PAUSED) {
       return privateJson({ error: "Your own voice is paused for now.", code: "VOICE_PAUSED" }, { status: 503 });
     }
     if (!(await canCreateCustomVoice(user.id, !!profile.is_admin))) {
