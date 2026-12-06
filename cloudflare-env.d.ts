@@ -24,6 +24,7 @@ declare namespace Cloudflare {
 		TRANSLATE_RATE_LIMITER: RateLimit;
 		API_IP_RATE_LIMITER: RateLimit;
 		QR_ALERT_RATE_LIMITER: RateLimit;
+		QR_ALERT_ALL_RATE_LIMITER: RateLimit;
 	}
 }
 interface CloudflareEnv extends Cloudflare.Env {}

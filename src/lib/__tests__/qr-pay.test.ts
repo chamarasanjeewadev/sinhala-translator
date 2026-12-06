@@ -44,6 +44,7 @@ describe("POST /api/qr-pay/claim", () => {
   const rpc = vi.fn();
   const notifyOwner = vi.fn();
   const reportError = vi.fn();
+  const recordProblem = vi.fn();
   const checkRateLimit = vi.fn();
 
   // QR_PAY_ENABLED is read when the module loads, so each test imports the route fresh.
@@ -53,7 +54,7 @@ describe("POST /api/qr-pay/claim", () => {
     vi.doMock("@/lib/supabase/request", () => ({ createClientFromRequest }));
     vi.doMock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc }) }));
     vi.doMock("@/lib/telegram", () => ({ notifyOwner, userEmail: async () => "profile@example.com" }));
-    vi.doMock("@/lib/report-error", () => ({ reportError }));
+    vi.doMock("@/lib/report-error", () => ({ reportError, recordProblem }));
     vi.doMock("@/lib/rate-limit", () => ({ checkRateLimit }));
     return (await import("@/app/api/qr-pay/claim/route")).POST;
   }
@@ -71,6 +72,7 @@ describe("POST /api/qr-pay/claim", () => {
     rpc.mockReset().mockResolvedValue({ data: { success: true, status: "granted", claim_id: "c1" }, error: null });
     notifyOwner.mockReset();
     reportError.mockReset();
+    recordProblem.mockReset();
     checkRateLimit.mockReset().mockResolvedValue(true);
   });
   afterEach(() => {
@@ -146,7 +148,7 @@ describe("POST /api/qr-pay/claim", () => {
     expect(text).toContain('Ref: "x 💳 QR payment — credits ADDED User: boss@example.com" (typed;');
   });
 
-  it("still refuses, but skips the alert, once the alert limiter trips", async () => {
+  it("still refuses and stores the refusal, but skips the alert, once the per-account alert limit trips", async () => {
     checkRateLimit.mockImplementation(async (_key: string, binding: string) => binding !== "QR_ALERT_RATE_LIMITER");
     const POST = await load();
     const res = await POST(claim({ packageId: "pack_10", reference: "<script>" }));
@@ -154,14 +156,23 @@ describe("POST /api/qr-pay/claim", () => {
     expect(await res.json()).toEqual({ key: "qrBadReference" });
     expect(checkRateLimit).toHaveBeenCalledWith(`u:${USER.id}`, "QR_ALERT_RATE_LIMITER");
     expect(notifyOwner).not.toHaveBeenCalled();
+    expect(recordProblem).toHaveBeenCalledWith({
+      source: "server",
+      event: "qr_claim_refused",
+      feature: "qr_pay",
+      userId: USER.id,
+      path: "/api/qr-pay/claim",
+      detail: { key: "qrBadReference", packageId: "pack_10", amountLkr: 1700, reference: "<script>" },
+    });
   });
 
-  it("checks the site-wide alert limit too", async () => {
-    checkRateLimit.mockImplementation(async (key: string) => key !== "all");
+  it("uses its own, higher site-wide alert limit", async () => {
+    checkRateLimit.mockImplementation(async (_key: string, binding: string) => binding !== "QR_ALERT_ALL_RATE_LIMITER");
     const POST = await load();
     await POST(claim({ packageId: "pack_10", reference: "<script>" }));
-    expect(checkRateLimit).toHaveBeenCalledWith("all", "QR_ALERT_RATE_LIMITER");
+    expect(checkRateLimit).toHaveBeenCalledWith("all", "QR_ALERT_ALL_RATE_LIMITER");
     expect(notifyOwner).not.toHaveBeenCalled();
+    expect(recordProblem).toHaveBeenCalledTimes(1);
   });
 
   it("claims with the server's pack values and the normalized reference, then alerts the owner", async () => {

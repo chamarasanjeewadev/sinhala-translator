@@ -2,7 +2,7 @@ import { privateJson } from "@/lib/api-response";
 import { CREDIT_PACKAGES } from "@/lib/constants";
 import { INSTANT_QR_PACKS, QR_PAY_ENABLED, claimOutcome, normalizeReference } from "@/lib/qr-pay";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { reportError } from "@/lib/report-error";
+import { recordProblem, reportError } from "@/lib/report-error";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClientFromRequest } from "@/lib/supabase/request";
 import { notifyOwner, userEmail } from "@/lib/telegram";
@@ -28,6 +28,8 @@ export async function POST(request: Request) {
   // A tampered body (no pack, nothing typed) is refused without an alert.
   if (!pkg?.priceLkr || !typed) return privateJson({ key: "qrBadReference" }, { status: 400 });
   const ref = normalizeReference(typed);
+  // Collapsed to one line so typed text can't fake lines of an alert.
+  const typedLine = typed.replace(/[\s\p{C}]+/gu, " ").slice(0, 60);
 
   const admin = createAdminClient();
   // notifyOwner never throws, so a Telegram outage can't change the response.
@@ -35,17 +37,25 @@ export async function POST(request: Request) {
     notifyOwner(
       `${head}\n` +
         `Rs ${pkg.priceLkr} · ${pkg.name} (${pkg.credits} credits)\n` +
-        // Typed text is collapsed to one line so it can't fake lines of the alert.
-        `Ref: ${ref ?? `"${typed.replace(/[\s\p{C}]+/gu, " ").slice(0, 60)}" (typed; not a reference we accept)`}\n` +
+        `Ref: ${ref ?? `"${typedLine}" (typed; not a reference we accept)`}\n` +
         `User: ${await userEmail(admin, user.id)}\n` +
         `https://admin.helavoice.lk/qr-payments`
     );
-  // The buyer may have paid, so a refusal must reach the owner (Sentry is off in prod), but an
-  // account looping on refusals must not flood Telegram: one alert a minute per account and site-wide.
+  // The buyer may have paid, so every refusal is stored (Sentry is off in prod) and the owner is
+  // alerted, but an account looping on refusals must not flood Telegram: one alert a minute per
+  // account, ten site-wide.
   const refuse = async (key: string, status: number) => {
+    await recordProblem({
+      source: "server",
+      event: "qr_claim_refused",
+      feature: "qr_pay",
+      userId: user.id,
+      path: "/api/qr-pay/claim",
+      detail: { key, packageId: pkg.id, amountLkr: pkg.priceLkr, reference: ref ?? typedLine },
+    });
     if (
       (await checkRateLimit(`u:${user.id}`, "QR_ALERT_RATE_LIMITER")) &&
-      (await checkRateLimit("all", "QR_ALERT_RATE_LIMITER"))
+      (await checkRateLimit("all", "QR_ALERT_ALL_RATE_LIMITER"))
     ) {
       await tellOwner(`⚠️ QR claim REFUSED (${key}) — buyer may have paid`);
     }
