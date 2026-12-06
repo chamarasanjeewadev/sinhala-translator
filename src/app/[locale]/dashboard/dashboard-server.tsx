@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { DashboardContent } from "./dashboard-content";
-import { redirect } from "next/navigation";
+import { redirectToLogin } from "@/lib/login-redirect";
 
 export async function DashboardServer() {
   const supabase = await createClient();
@@ -10,7 +10,7 @@ export async function DashboardServer() {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return redirect("/login");
+    return redirectToLogin("/dashboard");
   }
 
   const { data: profile } = await supabase

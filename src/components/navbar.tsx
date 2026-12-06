@@ -6,6 +6,7 @@ import { useEffect, useState, useRef } from "react";
 import { ChevronDown, Menu, X, LogOut } from "lucide-react";
 import { FREE_TOOLS, PAID_TOOLS, TOOLS, IconTile, CostBadge, costNote, type ToolKey } from "@/components/tool-catalog";
 import { LocaleLink } from "@/components/locale-link";
+import { AuthLink } from "@/components/auth-link";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { useLocale } from "@/lib/i18n/locale-context";
@@ -177,6 +178,10 @@ export function Navbar() {
   const pathname = usePathname();
   const d = useDictionary().navbar;
   const locale = useLocale();
+  // Log in / Sign up bring a visitor back to the tool page they are on; elsewhere (home, blog, pricing) they land on the dashboard.
+  const here = parsePathname(pathname).rest;
+  // The translator catalog entry is /english-to-sinhala; the same tool is also served at /sinhala-to-english.
+  const returnHere = here === "/feature-requests" || here === "/sinhala-to-english" || TOOLS.some((x) => !x.appHref && x.href === here);
   const supabaseRef = useRef<SupabaseClient | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [credits, setCredits] = useState<number | null>(null);
@@ -293,12 +298,12 @@ export function Navbar() {
               </>
             ) : (
               <>
-                <LocaleLink href="/login" className={LINK}>
+                <AuthLink href={localePath("/login", locale)} returnHere={returnHere} className={LINK}>
                   {d.logIn}
-                </LocaleLink>
-                <LocaleLink href="/signup" className={PRIMARY}>
+                </AuthLink>
+                <AuthLink href={localePath("/signup", locale)} returnHere={returnHere} className={PRIMARY}>
                   {d.startFree}
-                </LocaleLink>
+                </AuthLink>
               </>
             )}
           </div>
@@ -363,12 +368,12 @@ export function Navbar() {
               </button>
             ) : (
               <>
-                <LocaleLink href="/signup" className={`${PRIMARY} justify-center`}>
+                <AuthLink href={localePath("/signup", locale)} returnHere={returnHere} className={`${PRIMARY} justify-center`}>
                   {d.startFree}
-                </LocaleLink>
-                <LocaleLink href="/login" className={`${LINK} justify-center border border-ink/15`}>
+                </AuthLink>
+                <AuthLink href={localePath("/login", locale)} returnHere={returnHere} className={`${LINK} justify-center border border-ink/15`}>
                   {d.logIn}
-                </LocaleLink>
+                </AuthLink>
               </>
             )}
           </div>

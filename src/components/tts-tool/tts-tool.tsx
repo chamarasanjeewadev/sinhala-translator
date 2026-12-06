@@ -10,6 +10,9 @@ import { apiErrorMessage } from "@/lib/client-error";
 import { trackEvent } from "@/lib/analytics";
 import { errorText } from "@/lib/problem-events";
 import { readHandoffText } from "@/lib/handoff";
+import { registerSnapshotSource, takeSnapshot } from "@/lib/tool-snapshot";
+import { useDictionary } from "@/lib/i18n/dictionary-context";
+import { AuthLink } from "@/components/auth-link";
 import { PricingBuyButton } from "@/components/pricing-buy-button";
 import { CREDIT_PACKAGES } from "@/lib/constants";
 import {
@@ -20,6 +23,7 @@ import {
   TTS_MAX_CHARS,
   TTS_VOICES,
   TTS_VOICE_GENDER,
+  isTtsVoice,
   ttsCharge,
   type TtsVoice,
 } from "@/lib/text-to-speech";
@@ -105,6 +109,7 @@ export function TtsTool({
   pricingHref: string;
   voteHref: string;
 }) {
+  const dict = useDictionary();
   const [text, setText] = useState("");
   const [voice, setVoice] = useState<TtsVoice | typeof CUSTOM_VOICE>(DEFAULT_TTS_VOICE);
   const [previewing, setPreviewing] = useState<TtsVoice | null>(null);
@@ -130,11 +135,26 @@ export function TtsTool({
 
   const { pending } = useSinglishTyping({ textareaRef, value: text, onChange: setText, enabled: singlishOn });
 
-  // Text handed over from the scan page; the read clears it, so a StrictMode re-run gets null and is skipped.
+  // Work saved when the visitor left for login wins; otherwise text handed over from the scan page.
+  // Both reads clear their source, so a StrictMode re-run gets null and does nothing.
   useEffect(() => {
-    const t = readHandoffText();
-    if (t !== null) setText(t.slice(0, TTS_MAX_CHARS));
+    const handoff = readHandoffText();
+    void takeSnapshot<{ text?: unknown; voice?: unknown; singlishOn?: unknown }>("tts").then((snap) => {
+      if (!snap) return void (handoff !== null && setText(handoff.slice(0, TTS_MAX_CHARS)));
+      const { text: t, voice: v, singlishOn: s } = snap.data;
+      if (typeof t === "string") setText(t.slice(0, TTS_MAX_CHARS));
+      if (isTtsVoice(v)) setVoice(v); // a saved own-voice choice is dropped: it is paid-only and re-checked on load
+      if (typeof s === "boolean") setSinglishOn(s);
+      if (typeof t === "string" && t.trim()) toast.success(dict.auth.workRestored);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
   }, []);
+
+  // Tells the login links what to save when the visitor leaves for login.
+  useEffect(
+    () => registerSnapshotSource("tts", () => (text.trim() ? { data: { text, voice, singlishOn } } : null)),
+    [text, voice, singlishOn],
+  );
 
   // Allowance + balance + own-voice state (also tells us whether the visitor is signed in).
   const loadStatus = () =>
@@ -496,12 +516,12 @@ export function TtsTool({
                 <p className="font-semibold">{l.loginTitle}</p>
                 <p className="mt-1 text-ink/70">{l.loginBody}</p>
                 <div className="mt-3 flex gap-2">
-                  <Link href={signupHref} className={`${pill} hero-primary-button text-white`}>
+                  <AuthLink href={signupHref} className={`${pill} hero-primary-button text-white`}>
                     {l.signUp}
-                  </Link>
-                  <Link href={loginHref} className={`${pill} bg-white/60 text-ink hover:bg-white/80`}>
+                  </AuthLink>
+                  <AuthLink href={loginHref} className={`${pill} bg-white/60 text-ink hover:bg-white/80`}>
                     {l.logIn}
-                  </Link>
+                  </AuthLink>
                 </div>
               </>
             ) : (

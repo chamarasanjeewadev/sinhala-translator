@@ -20,6 +20,7 @@ import { localePath, t } from "@/lib/i18n/utils";
 import { CREDIT_PACKAGES } from "@/lib/constants";
 import { trackEvent } from "@/lib/analytics";
 import { errorText } from "@/lib/problem-events";
+import { safeNext } from "@/lib/return-to";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -50,12 +51,14 @@ export function AuthForm({
     : null;
   // Sent here from the OAuth consent page (e.g. connecting ChatGPT); we only ever rebuild our own path from it.
   const oauthId = searchParams.get("oauth");
-  // Path to redirect after auth — no locale prefix, the callback/router adds it
+  // Where to go after auth: a full path with its locale prefix, used as-is by the callback and the router.
+  // Consent and purchase flows win; otherwise back to the page the visitor came from (`?next=`), else the dashboard.
   const postAuthPath = oauthId
-    ? `/oauth/consent?authorization_id=${encodeURIComponent(oauthId)}`
+    ? localePath(`/oauth/consent?authorization_id=${encodeURIComponent(oauthId)}`, locale)
     : pkg
-      ? `/pricing?buy=${pkg.id}`
-      : null;
+      ? localePath(`/pricing?buy=${pkg.id}`, locale)
+      : (safeNext(searchParams.get("next")) ?? localePath("/dashboard", locale));
+  const callbackUrl = (origin: string) => `${origin}/auth/callback?next=${encodeURIComponent(postAuthPath)}`;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(
@@ -75,18 +78,15 @@ export function AuthForm({
     try {
       if (mode === "forgot") {
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent("/reset-password")}`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(localePath("/reset-password", locale))}`,
         });
         if (error) throw error;
         setMessage(d.resetEmailSent);
       } else if (mode === "signup") {
-        const callbackUrl = postAuthPath
-          ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(postAuthPath)}`
-          : `${window.location.origin}/auth/callback`;
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: callbackUrl },
+          options: { emailRedirectTo: callbackUrl(window.location.origin) },
         });
         if (error) throw error;
         trackEvent("sign_up_submitted", { method: "email" });
@@ -97,7 +97,7 @@ export function AuthForm({
           password,
         });
         if (error) throw error;
-        router.push(localePath(postAuthPath ?? "/dashboard", locale));
+        router.push(postAuthPath);
         router.refresh();
       }
     } catch (err) {
@@ -109,12 +109,9 @@ export function AuthForm({
   };
 
   const handleGoogleSignIn = async () => {
-    const callbackUrl = postAuthPath
-      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(postAuthPath)}`
-      : `${window.location.origin}/auth/callback`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: callbackUrl },
+      options: { redirectTo: callbackUrl(window.location.origin) },
     });
     if (error) {
       trackEvent("auth_failed", { method: "google", mode, code: error.code ?? "unknown", message: errorText(error) });

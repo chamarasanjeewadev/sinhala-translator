@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { AuthLink } from "@/components/auth-link";
 import { ChevronUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -112,8 +112,8 @@ export function FeatureBoardView({ labels: l, loginHref, signupHref }: { labels:
       <div className="rounded-2xl border border-ink/10 bg-white/60 p-6 text-center">
         <p className="text-sm text-ink/75">{l.loginPrompt}</p>
         <div className="mt-4 flex justify-center gap-3">
-          <Link href={loginHref} className={`hero-primary-button rounded-full px-5 py-2 text-sm font-semibold text-white ${focus}`}>{l.logIn}</Link>
-          <Link href={signupHref} className={`rounded-full bg-white/70 px-5 py-2 text-sm font-semibold text-ink ring-1 ring-ink/10 hover:bg-white ${focus}`}>{l.signUp}</Link>
+          <AuthLink href={loginHref} className={`hero-primary-button rounded-full px-5 py-2 text-sm font-semibold text-white ${focus}`}>{l.logIn}</AuthLink>
+          <AuthLink href={signupHref} className={`rounded-full bg-white/70 px-5 py-2 text-sm font-semibold text-ink ring-1 ring-ink/10 hover:bg-white ${focus}`}>{l.signUp}</AuthLink>
         </div>
       </div>
     );

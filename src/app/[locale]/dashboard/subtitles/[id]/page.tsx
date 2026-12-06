@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { redirect, notFound } from "next/navigation";
+import { notFound } from "next/navigation";
+import { redirectToLogin } from "@/lib/login-redirect";
 import { SubtitleEditor } from "@/components/subtitles/subtitle-editor";
 import { SUBTITLE_FONTS_HREF } from "@/lib/subtitle-style";
 import type { SubtitleProject } from "@/lib/types";
@@ -29,7 +30,7 @@ async function EditorServer({ id }: { id: string }) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return redirect("/login");
+    return redirectToLogin(`/dashboard/subtitles/${id}`);
   }
 
   const { data: project } = await supabase

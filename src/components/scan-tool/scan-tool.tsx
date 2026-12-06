@@ -10,6 +10,11 @@ import { trackEvent } from "@/lib/analytics";
 import { errorText } from "@/lib/problem-events";
 import { prepareImage } from "@/lib/image-prep";
 import { writeHandoffText } from "@/lib/handoff";
+import { registerSnapshotSource, takeSnapshot } from "@/lib/tool-snapshot";
+import { useDictionary } from "@/lib/i18n/dictionary-context";
+import { AuthLink } from "@/components/auth-link";
+import { PricingBuyButton } from "@/components/pricing-buy-button";
+import { CREDIT_PACKAGES } from "@/lib/constants";
 import { SCAN_MAX_PAGES, isScanMime, trimForTts } from "@/lib/scan-to-text";
 import { TTS_MAX_CHARS } from "@/lib/text-to-speech";
 
@@ -17,7 +22,7 @@ export type ScanToolLabels = Record<
   | "drop" | "dropHint" | "addMore" | "tooManyPages" | "unsupportedImage" | "unreadableImage" | "remove" | "page"
   | "extract" | "extracting" | "editPage" | "combined" | "copy" | "copied" | "download" | "listen" | "translate"
   | "truncated" | "hintAnon" | "hintFree" | "hintPaid" | "loginTitle" | "loginBody" | "signUp" | "logIn"
-  | "noCredits" | "buyCredits" | "noTextFound" | "rateLimited" | "failed" | "serviceBusy" | "stopped"
+  | "noCredits" | "buyCredits" | "buyStarter" | "seeAllPrices" | "noTextFound" | "rateLimited" | "failed" | "serviceBusy" | "stopped"
   | "done" | "doneFree",
   string
 >;
@@ -35,6 +40,16 @@ type Page = {
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc3dd]";
 const pill = `inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${focus}`;
 let nextId = 1;
+// Out-of-credits prompt offers the cheapest pack; price and size come from CREDIT_PACKAGES.
+const STARTER = CREDIT_PACKAGES.reduce((a, b) => (b.price < a.price ? b : a));
+
+/** A preview URL for a saved page, so the existing revokeObjectURL clean-up keeps working. */
+function previewFromBase64(b64: string): string {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+}
 
 export function ScanTool({
   labels: l,
@@ -52,6 +67,7 @@ export function ScanTool({
   translateHref: string;
 }) {
   const router = useRouter();
+  const dict = useDictionary();
   const [pages, setPages] = useState<Page[]>([]);
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<{ n: number; total: number } | null>(null); // n: 1-based page being read
@@ -73,6 +89,50 @@ export function ScanTool({
   }, []);
 
   useEffect(() => () => pagesRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl)), []);
+
+  // Pages saved when the visitor left for login come back; the extract click stays theirs to make.
+  useEffect(() => {
+    void takeSnapshot<unknown>("scan").then((snap) => {
+      if (!snap) return;
+      const saved = (Array.isArray(snap.files) ? snap.files : []) as Partial<Page>[];
+      const restored: Page[] = [];
+      for (const p of saved.slice(0, SCAN_MAX_PAGES)) {
+        if (typeof p?.base64 !== "string") continue;
+        try {
+          restored.push({
+            id: nextId++,
+            base64: p.base64,
+            previewUrl: previewFromBase64(p.base64),
+            text: typeof p.text === "string" ? p.text : "",
+            state: p.state === "done" ? "done" : "idle",
+          });
+        } catch {
+          /* unreadable image: skip it */
+        }
+      }
+      if (restored.length) {
+        setPages(restored);
+        toast.success(dict.auth.workRestored);
+      }
+      if (snap.filesLost || restored.length < saved.length) toast.info(dict.auth.filesLost);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
+  }, []);
+
+  // Tells the login links what to save: the prepared pages (images are too big for localStorage).
+  useEffect(
+    () =>
+      registerSnapshotSource("scan", () => {
+        const kept = pagesRef.current;
+        if (!kept.length) return null;
+        return {
+          data: { pages: kept.length },
+          files: kept.map(({ base64, text, state }) => ({ base64, text, state })),
+          filesBytes: kept.reduce((n, p) => n + p.base64.length + p.text.length, 0),
+        };
+      }),
+    [],
+  );
 
   const addFiles = async (list: FileList | null) => {
     if (!list?.length) return;
@@ -263,14 +323,23 @@ export function ScanTool({
               <p className="font-semibold">{l.loginTitle}</p>
               <p className="mt-1 text-ink/70">{l.loginBody}</p>
               <div className="mt-3 flex gap-2">
-                <Link href={signupHref} className={`${pill} hero-primary-button text-white`}>{l.signUp}</Link>
-                <Link href={loginHref} className={`${pill} bg-white/60 text-ink hover:bg-white/80`}>{l.logIn}</Link>
+                <AuthLink href={signupHref} className={`${pill} hero-primary-button text-white`}>{l.signUp}</AuthLink>
+                <AuthLink href={loginHref} className={`${pill} bg-white/60 text-ink hover:bg-white/80`}>{l.logIn}</AuthLink>
               </div>
             </>
           ) : (
             <>
               <p className="font-semibold">{l.noCredits}</p>
-              <Link href={pricingHref} className={`${pill} hero-primary-button mt-3 text-white`}>{l.buyCredits}</Link>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <PricingBuyButton
+                  packageId={STARTER.id}
+                  label={l.buyStarter.replace("{credits}", String(STARTER.credits)).replace("{price}", STARTER.priceDisplay)}
+                  className={`${pill} hero-primary-button text-white`}
+                />
+                <Link href={pricingHref} className="font-semibold text-ink underline underline-offset-4 hover:text-ink/70">
+                  {l.seeAllPrices}
+                </Link>
+              </div>
             </>
           )}
         </div>

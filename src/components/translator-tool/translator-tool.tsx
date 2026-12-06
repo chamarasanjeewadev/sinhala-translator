@@ -22,6 +22,11 @@ import { chunkAudio, blobToBase64 } from "@/lib/audio-utils";
 import { apiErrorMessage } from "@/lib/client-error";
 import { trackEvent } from "@/lib/analytics";
 import { readHandoffText } from "@/lib/handoff";
+import { registerSnapshotSource, takeSnapshot } from "@/lib/tool-snapshot";
+import { useDictionary } from "@/lib/i18n/dictionary-context";
+import { AuthLink } from "@/components/auth-link";
+import { PricingBuyButton } from "@/components/pricing-buy-button";
+import { CREDIT_PACKAGES } from "@/lib/constants";
 import { textLimitFor, SPEECH_TEXT_LIMIT } from "@/lib/text-translate";
 
 export type TranslatorDirection = "en-si" | "si-en";
@@ -33,11 +38,13 @@ export type TranslatorToolLabels = Record<
   | "singlishOn" | "singlishOff" | "previewIdle"
   | "speak" | "stopRecording" | "uploadAudio" | "processingAudio" | "audioHint" | "audioLoginTitle"
   | "audioLoginBody" | "signUp" | "logIn" | "noCredits" | "buyCredits" | "micDenied" | "noSpeech"
-  | "audioTooLong" | "heard",
+  | "audioTooLong" | "heard" | "buyStarter" | "seeAllPrices",
   string
 >;
 
 const MAX_AUDIO_SECONDS = 120;
+// Out-of-credits prompt offers the cheapest pack; price and size come from CREDIT_PACKAGES.
+const STARTER = CREDIT_PACKAGES.reduce((a, b) => (b.price < a.price ? b : a));
 
 type ApiError = { error?: string; code?: string; limit?: number };
 type TextResponse = ApiError & { translation?: string };
@@ -82,6 +89,8 @@ export function TranslatorTool({
   const [auth, setAuth] = useState<AuthState>("unknown");
   const [audioGate, setAudioGate] = useState<"login" | "credits" | null>(null);
   const [singlishOn, setSinglishOn] = useState(true);
+  const [pendingAudio, setPendingAudio] = useState<File | null>(null);
+  const dict = useDictionary();
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -94,11 +103,39 @@ export function TranslatorTool({
   const limit = textLimitFor(auth === "signed-in");
   const overLimit = source.trim().length > limit;
 
-  // Text handed over from the scan page; the read clears it, so a StrictMode re-run gets null and is skipped.
+  // Work saved when the visitor left for login wins; otherwise text handed over from the scan page.
+  // Both reads clear their source, so a StrictMode re-run gets null and does nothing.
   useEffect(() => {
-    const t = readHandoffText();
-    if (t !== null) setSource(t);
+    const handoff = readHandoffText();
+    void takeSnapshot<{ direction?: unknown; source?: unknown; result?: unknown; heard?: unknown }>("translator").then((snap) => {
+      if (!snap) return void (handoff !== null && setSource(handoff));
+      const { direction: dir, source: s, result: r, heard: h } = snap.data;
+      if (dir === "en-si" || dir === "si-en") setDirection(dir);
+      if (typeof s === "string") setSource(s);
+      if (typeof r === "string") setResult(r);
+      if (typeof h === "string") setHeard(h);
+      const f = snap.files as { name?: string; type?: string; blob?: Blob } | undefined;
+      const file = f?.blob instanceof Blob ? new File([f.blob], f.name || "audio", { type: f.type }) : null;
+      if (file) setPendingAudio(file);
+      if (file || (typeof s === "string" && s.trim()) || (typeof r === "string" && r.trim())) toast.success(dict.auth.workRestored);
+      if (snap.filesLost) toast.info(dict.auth.filesLost);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
   }, []);
+
+  // Tells the login links what to save when the visitor leaves for login.
+  useEffect(
+    () =>
+      registerSnapshotSource("translator", () =>
+        source.trim() || result.trim() || pendingAudio
+          ? {
+              data: { direction, source, result, heard },
+              ...(pendingAudio ? { files: { name: pendingAudio.name, type: pendingAudio.type, blob: pendingAudio }, filesBytes: pendingAudio.size } : {}),
+            }
+          : null,
+      ),
+    [direction, source, result, heard, pendingAudio],
+  );
 
   useEffect(() => {
     const supabase = createClient();
@@ -230,7 +267,9 @@ export function TranslatorTool({
   // credit-billed endpoint the mobile interpreter uses. Auto-detects whether
   // English or Sinhala was spoken and translates to the other one.
   const ensureAudioAllowed = () => {
-    if (auth !== "signed-in") {
+    // Only a known visitor without an account is gated here; while sign-in status is still loading
+    // we let it through and the server's 401 opens the gate, so a signed-in user is never turned away.
+    if (auth === "anon") {
       setAudioGate("login");
       trackEvent("translator_audio_gate", { reason: "login" });
       return false;
@@ -252,7 +291,10 @@ export function TranslatorTool({
         body: JSON.stringify({ audio, mimeType: "audio/wav", foreignLanguage: "en", withAudio: true }),
       });
       const data = (await res.json().catch(() => null)) as AudioResponse | null;
-      if (res.status === 401) return void setAudioGate("login");
+      if (res.status === 401) {
+        if (blob instanceof File) setPendingAudio(blob); // sign-in status hadn't loaded yet: keep the file for after login
+        return void setAudioGate("login");
+      }
       if (res.status === 402) {
         setAudioGate("credits");
         trackEvent("translator_audio_gate", { reason: "credits" });
@@ -306,7 +348,10 @@ export function TranslatorTool({
   };
 
   const onFile = (file: File | undefined) => {
-    if (!file || !ensureAudioAllowed() || busy) return;
+    if (!file || busy) return;
+    // Held (not discarded) when the visitor must log in first, so it can come back with them.
+    if (!ensureAudioAllowed()) return void setPendingAudio(file);
+    setPendingAudio(null);
     void translateAudio(file);
   };
 
@@ -494,6 +539,20 @@ export function TranslatorTool({
         </span>
       </div>
 
+      {pendingAudio && (
+        <div className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-ink/15 bg-white p-3 text-sm">
+          <span className="min-w-0 flex-1 truncate font-medium" title={pendingAudio.name}>
+            {pendingAudio.name}
+          </span>
+          <button type="button" onClick={() => onFile(pendingAudio)} className={`${pill} bg-ink text-ink hover:opacity-90`}>
+            {l.translate}
+          </button>
+          <button type="button" onClick={() => setPendingAudio(null)} className={`${pill} bg-white text-ink hover:bg-lilac`}>
+            {l.clear}
+          </button>
+        </div>
+      )}
+
       {audioGate && (
         <div role="alert" className="mx-4 mb-4 rounded-2xl border border-ink/15 bg-paper-2 p-4 text-sm">
           {audioGate === "login" ? (
@@ -501,20 +560,27 @@ export function TranslatorTool({
               <p className="font-semibold">{l.audioLoginTitle}</p>
               <p className="mt-1 text-muted-ink">{l.audioLoginBody}</p>
               <div className="mt-3 flex gap-2">
-                <Link href={signupHref} className={`${pill} bg-ink text-ink hover:opacity-90`}>
+                <AuthLink href={signupHref} className={`${pill} bg-ink text-ink hover:opacity-90`}>
                   {l.signUp}
-                </Link>
-                <Link href={loginHref} className={`${pill} bg-white text-ink hover:bg-lilac`}>
+                </AuthLink>
+                <AuthLink href={loginHref} className={`${pill} bg-white text-ink hover:bg-lilac`}>
                   {l.logIn}
-                </Link>
+                </AuthLink>
               </div>
             </>
           ) : (
             <>
               <p className="font-semibold">{l.noCredits}</p>
-              <Link href={pricingHref} className={`${pill} mt-3 bg-ink text-ink hover:opacity-90`}>
-                {l.buyCredits}
-              </Link>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <PricingBuyButton
+                  packageId={STARTER.id}
+                  label={l.buyStarter.replace("{credits}", String(STARTER.credits)).replace("{price}", STARTER.priceDisplay)}
+                  className={`${pill} bg-ink text-ink hover:opacity-90`}
+                />
+                <Link href={pricingHref} className="font-semibold text-ink underline underline-offset-4 hover:opacity-70">
+                  {l.seeAllPrices}
+                </Link>
+              </div>
             </>
           )}
         </div>

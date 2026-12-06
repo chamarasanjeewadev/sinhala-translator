@@ -262,7 +262,9 @@
     "passwordsDontMatch": "The passwords don't match.",
     "savePassword": "Save password",
     "passwordUpdated": "Password updated. Taking you to your dashboard…",
-    "resetLinkExpired": "This reset link has expired or was opened on another device. Request a new one."
+    "resetLinkExpired": "This reset link has expired or was opened on another device. Request a new one.",
+    "workRestored": "Welcome back. We’ve put your work back.",
+    "filesLost": "We couldn’t keep your files. Please choose them again."
   },
   "dashboard": {
     "title": "Dashboard",
@@ -1074,7 +1076,9 @@
       "micDenied": "Microphone access was blocked. Allow it in your browser and try again.",
       "noSpeech": "We couldn't hear any speech. Try again a little closer to the mic.",
       "audioTooLong": "Only the first {seconds} seconds were translated.",
-      "heard": "We heard:"
+      "heard": "We heard:",
+      "buyStarter": "Buy {credits} credits for {price}",
+      "seeAllPrices": "See all prices"
     },
     "enSi": {
       "metaTitle": "English to Sinhala Voice Translator — Speak or Type",
@@ -1714,7 +1718,9 @@
       "serviceBusy": "Our service is busy right now. Please try again in a few minutes.",
       "stopped": "Stopped early. Pages already read are kept below.",
       "done": "Done. {charged} credit(s) used.",
-      "doneFree": "Done. No credits used."
+      "doneFree": "Done. No credits used.",
+      "buyStarter": "Buy {credits} credits for {price}",
+      "seeAllPrices": "See all prices"
     },
     "faqEyebrow": "FAQ",
     "faqTitle": "Sinhala image to text, common questions",
