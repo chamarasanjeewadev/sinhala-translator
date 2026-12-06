@@ -58,7 +58,12 @@ export function AuthForm({
     : pkg
       ? localePath(`/pricing?buy=${pkg.id}`, locale)
       : (safeNext(searchParams.get("next")) ?? localePath("/dashboard", locale));
-  const callbackUrl = (origin: string) => `${origin}/auth/callback?next=${encodeURIComponent(postAuthPath)}`;
+  // A plain login (heading for the dashboard) keeps the bare callback URL it always had, so it never depends on
+  // Supabase's redirect allowlist accepting a query string; only return-to-tool, purchase and consent flows add ?next=.
+  const callbackUrl = (origin: string) =>
+    postAuthPath === localePath("/dashboard", locale)
+      ? `${origin}/auth/callback`
+      : `${origin}/auth/callback?next=${encodeURIComponent(postAuthPath)}`;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(
