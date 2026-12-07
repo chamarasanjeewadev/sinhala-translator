@@ -9,6 +9,8 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { PricingBuyButton } from "@/components/pricing-buy-button";
 import { HeroSlider } from "@/components/home/hero-slider";
+import { ChristmasLights } from "@/components/home/christmas-lights";
+import { isChristmasSeason } from "@/lib/festive";
 import { CHUNK_MINUTES, FREE_TOOLS, costNote } from "@/components/tool-catalog";
 import "./home.css";
 import { ogImages } from "@/lib/og-image";
@@ -82,6 +84,8 @@ export default async function LandingPage({ params }: Props) {
   const lp = (path: string) => localePath(path, locale as Locale);
   const guidePath = lp("/blog/how-to-transcribe-sinhala-audio-to-text");
   const primaryLabel = freeTier ? d.heroPrimaryFree : d.heroPrimary;
+  // Santa and the decorations, 1 Dec to 6 Jan; the page renders per request, in UTC on Workers.
+  const festive = isChristmasSeason(new Date());
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://helavoice.lk";
   const jsonLd = {
@@ -191,7 +195,8 @@ export default async function LandingPage({ params }: Props) {
       ) : null}
 
       {/* ── Hero: the recording above, its Sinhala text below ── */}
-      <section className="hv-hero">
+      <section className={festive ? "hv-hero hv-hero--festive" : "hv-hero"}>
+        {festive ? <ChristmasLights /> : null}
         <div className="container hv-hero__grid">
           <div className="hv-hero__copy">
             <h1>{d.h1}</h1>
@@ -232,7 +237,7 @@ export default async function LandingPage({ params }: Props) {
                 href: lp("/sinhala-audio-to-text"),
                 name: nav.transcribe,
                 color: "var(--lane-voice)",
-                image: "/images/hero/voice-2026-11.webp",
+                image: festive ? "/images/hero/santa-2026-12.webp" : "/images/hero/voice-2026-11.webp",
                 focus: "50% 4%",
                 card: (
                   <>
@@ -250,7 +255,7 @@ export default async function LandingPage({ params }: Props) {
                     </span>
                     <span className="hv-slide__line">
                       <time>{MOCK_LINES[0].at}</time>
-                      <span className="sinhala">{MOCK_LINES[0].text}</span>
+                      <span className="sinhala">{festive ? "ඔබ සැමට සුබ නත්තලක් වේවා!" : MOCK_LINES[0].text}</span>
                     </span>
                     <span className="hv-slide__note">{costNote(nav, "transcribe")}</span>
                   </>
