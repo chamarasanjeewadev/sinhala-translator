@@ -299,6 +299,27 @@
 .hv-slider__pause svg { width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .hv-slider__track { scroll-behavior: auto; } }
 
+/* Christmas, 1 Dec to 6 Jan (page.tsx): lights along the top of the hero, a pine sprig on the photo's
+ * top corner, clear of the copy, the card and the dots. The falling snow is the site-wide <Snowfall>. */
+.hv-hero--festive { position: relative; }
+.hv-xmas-lights { position: absolute; inset: 0 0 auto; width: 100%; height: 40px; pointer-events: none; }
+.hv-hero--festive .hv-slider::before {
+	content: "";
+	position: absolute;
+	z-index: 3;
+	top: -30px;
+	right: -12px;
+	width: clamp(120px, 34%, 200px);
+	aspect-ratio: 4 / 3;
+	background: url("/images/hero/xmas-sprig.svg") top right / contain no-repeat;
+	pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.hv-xmas-bulb { animation: hv-twinkle 1.2s ease-in-out infinite alternate; }
+}
+@keyframes hv-twinkle { to { opacity: 0.35; } }
+@media (max-width: 40rem) { .hv-xmas-lights { height: 30px; } }
+
 /* ── Sections ── */
 .hv-section { padding-block: var(--section-gap-s); }
 .hv-section--gap { padding-block: var(--section-gap); }
