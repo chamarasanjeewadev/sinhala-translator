@@ -9,7 +9,13 @@ for (const [path, title] of [
   test(`${path} renders with Google sign-in @public`, async ({ page, expectNoConsoleErrors }) => {
     await page.goto(path);
     await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: en.auth.continueWithGoogle })).toBeVisible();
+    // With a Google client ID set the button is Google's own iframe; without one (or if its script is blocked) it is ours.
+    await expect(
+      page
+        .getByRole("button", { name: en.auth.continueWithGoogle })
+        .or(page.locator('iframe[src*="accounts.google.com/gsi/button"]'))
+        .first(),
+    ).toBeVisible();
     await expect(page.locator("#email")).toBeVisible();
     await expect(page.locator("#password")).toBeVisible();
     // Apple sign-in exists only in the iOS app; the web form has Google + email.
