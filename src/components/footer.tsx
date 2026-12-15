@@ -52,6 +52,7 @@ export function Footer({ locale, dict }: FooterProps) {
     { href: "/terms", label: d.footerTerms },
     { href: "/refund-policy", label: d.footerRefund },
     { href: "/support", label: d.footerSupport },
+    { href: "/consultancy", label: dict.consultancy.footerLink },
   ];
 
   return (
