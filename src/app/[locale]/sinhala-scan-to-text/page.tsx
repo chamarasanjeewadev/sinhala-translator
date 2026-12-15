@@ -90,7 +90,6 @@ export default async function SinhalaScanToTextPage({ params }: Props) {
           labels={t.ui}
           signupHref={lp("/signup")}
           loginHref={lp("/login")}
-          pricingHref={lp("/pricing")}
           listenHref={lp("/sinhala-text-to-speech")}
           translateHref={lp("/sinhala-to-english")}
         />

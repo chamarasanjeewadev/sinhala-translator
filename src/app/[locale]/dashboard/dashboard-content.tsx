@@ -37,8 +37,7 @@ import {
 import { toast } from "sonner";
 import { ToolsMenu } from "@/components/navbar";
 import { TOOLS, IconTile, CostBadge, costNote, CHUNK_MINUTES } from "@/components/tool-catalog";
-import { PricingBuyButton } from "@/components/pricing-buy-button";
-import { CREDIT_PACKAGES } from "@/lib/constants";
+import { PaywallBuy, usePaywallPack } from "@/components/paywall-buy";
 import { OnboardingTour, tourSeen, type TourStep } from "@/components/onboarding-tour";
 import { LocaleLink } from "@/components/locale-link";
 import { LanguageSwitcher } from "@/components/language-switcher";
@@ -68,7 +67,6 @@ type TranscribeState =
   | "analyzing"
   | "ready"
   | "processing"
-  | "done"
   | "partial";
 
 // GA4 purchase from the Stripe success redirect, once per checkout session
@@ -127,8 +125,14 @@ function calcTranslationCredits(text: string): number {
   return Math.max(1, Math.ceil(text.length / 1000));
 }
 
-// The out-of-credits prompt offers the cheapest pack; price and size come from CREDIT_PACKAGES.
-const STARTER = CREDIT_PACKAGES.reduce((a, b) => (b.price < a.price ? b : a));
+const PAYWALL_BUTTON =
+  "inline-flex h-11 items-center justify-center rounded-full bg-ink px-5 text-sm font-semibold text-white transition-colors hover:bg-ink-2";
+
+/**
+ * A run that stopped early and the chunk to continue from. `unsaved` = the text is billed but the save
+ * failed, so the next run only retries the save (`id` is missing when nothing was ever saved).
+ */
+type PartialRun = { id?: string; text: string; nextChunk: number; creditsUsed: number; unsaved?: boolean };
 
 export function DashboardContent({
   initialCredits,
@@ -252,6 +256,8 @@ export function DashboardContent({
   const [accumulatedText, setAccumulatedText] = useState("");
   const [conversationMode, setConversationMode] = useState(false);
   const [withTimestamps, setWithTimestamps] = useState(false);
+  const [partialRun, setPartialRun] = useState<PartialRun | null>(null);
+  const paywall = usePaywallPack();
   const creditsUsedRef = useRef(0);
   const cancelledRef = useRef(false);
 
@@ -299,17 +305,16 @@ export function DashboardContent({
     setCurrentChunk(0);
     setTotalChunks(0);
     setAccumulatedText("");
+    setPartialRun(null);
     setConversationMode(false);
     setWithTimestamps(false);
     creditsUsedRef.current = 0;
     cancelledRef.current = false;
   }, []);
 
-  const handleTranscriptionComplete = useCallback(
-    async (_text: string, creditsRemaining: number, transcriptionId: string) => {
-      setCredits(creditsRemaining);
+  const openResult = useCallback(
+    async (transcriptionId: string) => {
       resetState();
-      toast.success(d.transcriptionComplete);
 
       // Open the Edit modal on the fresh transcription so the user can review /
       // edit / translate it. Feedback is deferred until that modal is closed.
@@ -325,7 +330,7 @@ export function DashboardContent({
         setFeedbackTranscriptionId(transcriptionId);
       }
     },
-    [fetchTranscriptions, resetState, d.transcriptionComplete]
+    [fetchTranscriptions, resetState]
   );
 
   // Single close path for the Edit modal. When the modal was opened right after a
@@ -443,6 +448,7 @@ export function DashboardContent({
           });
         }
         setAnalyzeResult(result);
+        setCredits(result.currentCredits);
         setTranscribeState("ready");
       } catch (err) {
         trackEvent("transcription_failed", { stage: "decode", message: errorText(err), type: source.type });
@@ -467,23 +473,31 @@ export function DashboardContent({
     [analyzeAudio]
   );
 
-  const handleConfirmTranscribe = useCallback(async () => {
+  // Runs as far as the balance reaches. Called again with `resume` to continue a partial run.
+  const runTranscription = useCallback(async (resume: PartialRun | null) => {
     if (!audioSource || !analyzeResult) return;
+    const firstChunk = resume?.nextChunk ?? 0;
+    const lastChunk = resume?.unsaved ? firstChunk : firstChunk + credits; // exclusive: 1 credit per chunk
 
+    const stoppedState = resume ? "partial" : "idle"; // a failed continue keeps the file, so it can be retried
     setTranscribeState("processing");
     cancelledRef.current = false;
 
     try {
-      const chunks = await extractAudioChunks(audioSource);
+      // One chunk past the balance tells us whether any audio is left over.
+      const allChunks = await extractAudioChunks(audioSource, lastChunk + 1);
+      const chunks = allChunks.slice(0, lastChunk);
       setTotalChunks(chunks.length);
 
-      let fullText = "";
-      let usedCredits = 0;
-      let lastCreditsRemaining = analyzeResult.currentCredits;
-      let isPartial = false;
+      // Read from the list: the saved part may have been edited since.
+      let fullText = resume && !resume.unsaved ? (transcriptions.find((t) => t.id === resume.id)?.transcription_text ?? resume.text) : (resume?.text ?? "");
+      let usedCredits = resume?.creditsUsed ?? 0;
+      let lastCreditsRemaining = credits;
+      let isPartial = allChunks.length > chunks.length;
+      let nextChunk = firstChunk;
       let failure: Record<string, string | number | undefined> | null = null;
 
-      for (let i = 0; i < chunks.length; i++) {
+      for (let i = firstChunk; i < chunks.length; i++) {
         if (cancelledRef.current) return;
 
         setCurrentChunk(i + 1);
@@ -564,6 +578,7 @@ export function DashboardContent({
         const separator = conversationMode || withTimestamps ? "\n" : " ";
         fullText += (fullText && data.text ? separator : "") + data.text;
         usedCredits++;
+        nextChunk = i + 1;
         lastCreditsRemaining = data.creditsRemaining;
         setAccumulatedText(fullText);
         creditsUsedRef.current = usedCredits;
@@ -583,42 +598,49 @@ export function DashboardContent({
             isPartial,
             hasTimestamps: withTimestamps,
             isConversation: conversationMode,
+            transcriptionId: resume?.id,
           }),
-        });
+        }).catch(() => null);
 
-        if (!saveRes.ok) {
-          const data = (await saveRes.json().catch(() => ({}))) as { error?: string; code?: string };
-          trackEvent("transcription_failed", { stage: "save", status: saveRes.status, code: data.code });
+        if (!saveRes?.ok) {
+          const data = ((await saveRes?.json().catch(() => null)) ?? {}) as { error?: string; code?: string };
+          trackEvent("transcription_failed", { stage: "save", status: saveRes?.status, code: data.code });
+          // Already billed: keep the text so trying again saves it instead of transcribing it twice.
+          setCredits(lastCreditsRemaining);
+          setPartialRun({ id: resume?.id, text: fullText, nextChunk, creditsUsed: usedCredits, unsaved: true });
           toast.error(apiErrorMessage(data, d, d.transcriptionFailed));
-          setTranscribeState("idle");
+          setTranscribeState("partial");
           return;
         }
 
         const saveData: { transcriptionId: string } = await saveRes.json();
 
-        setTranscribeState(isPartial ? "partial" : "done");
         trackEvent("transcription_complete", {
           seconds: Math.round(analyzeResult.durationSeconds),
           partial: isPartial,
           source: audioSource instanceof File ? "upload" : "record",
         });
-        handleTranscriptionComplete(
-          fullText,
-          lastCreditsRemaining,
-          saveData.transcriptionId
-        );
+        setCredits(lastCreditsRemaining);
+        if (isPartial) {
+          setPartialRun({ id: saveData.transcriptionId, text: fullText, nextChunk, creditsUsed: usedCredits });
+          setTranscribeState("partial");
+          void fetchTranscriptions();
+        } else {
+          toast.success(d.transcriptionComplete);
+          void openResult(saveData.transcriptionId);
+        }
       } else {
-        // isPartial with no text = out of credits at chunk 1, already logged as credits_blocked.
-        if (!failure && !isPartial) trackEvent("transcription_failed", { stage: "empty", chunks: chunks.length });
+        // No chunk done = out of credits at chunk 1, already logged as credits_blocked.
+        if (!failure && usedCredits > 0) trackEvent("transcription_failed", { stage: "empty", chunks: chunks.length });
         toast.error(d.transcriptionFailed);
-        setTranscribeState("idle");
+        setTranscribeState(stoppedState);
       }
     } catch (err) {
       trackEvent("transcription_failed", { stage: "process", message: errorText(err) });
       toast.error(d.transcriptionFailed);
-      setTranscribeState("idle");
+      setTranscribeState(stoppedState);
     }
-  }, [audioSource, analyzeResult, conversationMode, withTimestamps, d.insufficientCredits, d.transcriptionFailed, handleTranscriptionComplete]);
+  }, [audioSource, analyzeResult, credits, transcriptions, conversationMode, withTimestamps, d.insufficientCredits, d.transcriptionFailed, d.transcriptionComplete, fetchTranscriptions, openResult]);
 
   // ── List action handlers ──
   const handleCopy = async (text: string, id: string) => {
@@ -826,6 +848,9 @@ export function DashboardContent({
   );
 
   const noCredits = credits <= 0;
+  const shortBy = analyzeResult ? analyzeResult.requiredCredits - credits : 0;
+  // At least 1: decoded chunks can run slightly past the length the file reports.
+  const creditsForRest = analyzeResult && partialRun ? Math.max(1, analyzeResult.requiredCredits - partialRun.nextChunk) : 0;
   const flatTranscriptions = Object.entries(groupedTranscriptions);
   const progressPercent =
     totalChunks > 0 ? Math.round((currentChunk / totalChunks) * 100) : 0;
@@ -1001,20 +1026,16 @@ export function DashboardContent({
                   <p className="font-semibold text-ink">{d.outOfCredits}</p>
                   <p className="mt-1 text-sm text-muted-ink">
                     {fill(d.outOfCreditsBody, {
-                      credits: STARTER.credits,
-                      price: STARTER.priceDisplay,
-                      minutes: STARTER.credits * CHUNK_MINUTES,
+                      credits: paywall.pack.credits,
+                      price: paywall.price,
+                      minutes: paywall.pack.credits * CHUNK_MINUTES,
                     })}
                   </p>
-                  <div className="mt-4 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                    <PricingBuyButton
-                      packageId={STARTER.id}
-                      label={fill(d.buyStarter, { credits: STARTER.credits, price: STARTER.priceDisplay })}
+                  <div className="mt-4 flex justify-center">
+                    <PaywallBuy
                       className="inline-flex h-11 items-center justify-center rounded-full bg-ink px-6 text-sm font-semibold text-white transition-colors hover:bg-ink-2"
+                      onPaid={fetchCredits}
                     />
-                    <LocaleLink href="/pricing" className="text-sm font-semibold text-ink underline underline-offset-4 hover:opacity-80">
-                      {d.seeAllPrices}
-                    </LocaleLink>
                   </div>
                 </div>
               )}
@@ -1062,7 +1083,7 @@ export function DashboardContent({
                 <div className="flex items-center justify-between">
                   <span className="text-muted-ink text-sm">{d.creditsAvailable}</span>
                   <span className="text-ink font-bold text-sm">
-                    {analyzeResult.currentCredits}
+                    {credits}
                   </span>
                 </div>
 
@@ -1098,13 +1119,12 @@ export function DashboardContent({
                   />
                 </div>
 
-                {!analyzeResult.canProceed && (
-                  <div className="flex items-center gap-2 text-sm bg-[#ffdad6] text-[#ba1a1a] rounded-xl px-4 py-3">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span className="flex-1">{d.insufficientCredits}</span>
-                    <LocaleLink href="/pricing" className="font-semibold underline whitespace-nowrap hover:opacity-80">
-                      {d.buyCredits}
-                    </LocaleLink>
+                {shortBy > 0 && (
+                  <div className="space-y-3 rounded-xl bg-mint/70 px-4 py-4">
+                    <p className="text-sm font-semibold text-ink">
+                      {credits > 0 ? fill(d.creditsCoverFirst, { minutes: credits * CHUNK_MINUTES }) : d.outOfCredits}
+                    </p>
+                    <PaywallBuy need={shortBy} className={PAYWALL_BUTTON} onPaid={fetchCredits} keepPage />
                   </div>
                 )}
               </div>
@@ -1121,12 +1141,53 @@ export function DashboardContent({
                   {d.cancel}
                 </button>
                 <button
-                  onClick={handleConfirmTranscribe}
-                  disabled={!analyzeResult.canProceed}
+                  onClick={() => runTranscription(null)}
+                  disabled={credits < 1}
                   className="flex-1 bg-gradient-to-r from-ink to-ink-2 text-white py-3 rounded-full font-semibold text-sm transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed shadow-[0_10px_30px_rgba(21,32,27,0.06)]"
                 >
-                  {d.confirmTranscription}
+                  {shortBy > 0 && credits > 0
+                    ? fill(d.transcribeFirst, { minutes: credits * CHUNK_MINUTES })
+                    : d.confirmTranscription}
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* ── Stopped early: saved, and can continue ── */}
+          {transcribeState === "partial" && partialRun && analyzeResult && (
+            <div className="max-w-md mx-auto space-y-4">
+              <h1 className="font-display text-2xl md:text-3xl font-bold text-ink text-center">
+                {fill(d.partialTitle, {
+                  done: partialRun.nextChunk * CHUNK_MINUTES,
+                  total: Math.ceil(analyzeResult.durationSeconds / 60),
+                })}
+              </h1>
+              <div className="bg-sheet rounded-2xl shadow-[0_10px_30px_rgba(21,32,27,0.06)] p-4 max-h-48 overflow-y-auto">
+                <p className="text-sm text-ink leading-relaxed sinhala-text whitespace-pre-wrap">{partialRun.text}</p>
+              </div>
+              <p role="status" className="text-sm text-muted-ink text-center">{partialRun.unsaved ? d.saveFailedKept : fill(d.partialBody, { credits: creditsForRest })}</p>
+              {!partialRun.unsaved && creditsForRest > credits && (
+                <div className="rounded-xl bg-mint/70 px-4 py-4">
+                  <PaywallBuy need={creditsForRest - credits} className={PAYWALL_BUTTON} onPaid={fetchCredits} keepPage />
+                </div>
+              )}
+              <div className="flex gap-3">
+                {partialRun.id && !partialRun.unsaved && (
+                  <button
+                    onClick={() => void openResult(partialRun.id!)}
+                    className="flex-1 py-3 rounded-full font-semibold bg-lilac text-muted-ink hover:bg-paper-3 transition-colors text-sm"
+                  >
+                    {d.openPartial}
+                  </button>
+                )}
+                {(credits > 0 || partialRun.unsaved) && (
+                  <button
+                    onClick={() => runTranscription(partialRun)}
+                    className="flex-1 bg-gradient-to-r from-ink to-ink-2 text-white py-3 rounded-full font-semibold text-sm transition-opacity hover:opacity-90"
+                  >
+                    {partialRun.unsaved ? d.saveAgain : d.continueTranscription}
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -1749,10 +1810,10 @@ export function DashboardContent({
                         .replace("{needed}", String(creditsNeeded))
                         .replace("{available}", String(credits))}
                     </span>
-                    <LocaleLink href="/pricing" className="font-semibold underline whitespace-nowrap hover:opacity-80">
-                      {d.buyCredits}
-                    </LocaleLink>
                   </div>
+                )}
+                {!canAfford && (
+                  <PaywallBuy need={creditsNeeded - credits} className={PAYWALL_BUTTON} onPaid={fetchCredits} keepPage />
                 )}
               </div>
 

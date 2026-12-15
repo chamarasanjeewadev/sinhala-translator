@@ -33,6 +33,7 @@ describe("featureOf", () => {
     expect(featureOf("realtime-translate/stream")).toBe("translate");
     expect(featureOf("auth_failed")).toBe("auth");
     expect(featureOf("checkout_cancelled")).toBe("checkout");
+    expect(featureOf("qr_pay_open")).toBe("qr_pay");
   });
 });
 

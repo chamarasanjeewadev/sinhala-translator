@@ -417,6 +417,15 @@
     "outOfCreditsBody": "{credits} credits for {price} cover up to {minutes} minutes of transcription. Credits never expire and work on every paid tool.",
     "buyStarter": "Buy {credits} credits for {price}",
     "seeAllPrices": "See all prices",
+    "creditsCoverFirst": "Your credits cover the first {minutes} minutes of this recording.",
+    "transcribeFirst": "Transcribe first {minutes} min",
+    "partialTitle": "{done} of {total} minutes done",
+    "partialBody": "Your transcript so far is saved. The rest of this recording needs {credits} credits.",
+    "openPartial": "Open transcript",
+    "continueTranscription": "Continue",
+    "saveFailedKept": "We couldn't save your transcript. Try again: it won't use any credits.",
+    "saveAgain": "Try again",
+    "keepPageOpen": "Keep this page open while you pay, so your file stays ready.",
     "clearSearch": "Clear search"
   },
   "pricing": {
@@ -1113,9 +1122,7 @@
       "micDenied": "Microphone access was blocked. Allow it in your browser and try again.",
       "noSpeech": "We couldn't hear any speech. Try again a little closer to the mic.",
       "audioTooLong": "Only the first {seconds} seconds were translated.",
-      "heard": "We heard:",
-      "buyStarter": "Buy {credits} credits for {price}",
-      "seeAllPrices": "See all prices"
+      "heard": "We heard:"
     },
     "enSi": {
       "metaTitle": "English to Sinhala Voice Translator — Speak or Type",
@@ -1268,8 +1275,6 @@
       "pause": "Pause",
       "seek": "Seek",
       "noCreditsBody": "{credits} credits for {price} cover about {chars} characters of speech. Credits never expire.",
-      "buyStarter": "Buy {credits} credits for {price}",
-      "seeAllPrices": "See all prices",
       "female": "Woman",
       "male": "Man"
     },
@@ -1755,9 +1760,7 @@
       "serviceBusy": "Our service is busy right now. Please try again in a few minutes.",
       "stopped": "Stopped early. Pages already read are kept below.",
       "done": "Done. {charged} credit(s) used.",
-      "doneFree": "Done. No credits used.",
-      "buyStarter": "Buy {credits} credits for {price}",
-      "seeAllPrices": "See all prices"
+      "doneFree": "Done. No credits used."
     },
     "faqEyebrow": "FAQ",
     "faqTitle": "Sinhala image to text, common questions",
