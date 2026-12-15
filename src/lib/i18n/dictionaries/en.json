@@ -1781,5 +1781,66 @@
     "ctaTitle": "Want to hear the text read aloud?",
     "ctaSubtitle": "Send it to Sinhala text to speech in one tap.",
     "ctaButton": "Try HelaVoice"
+  },
+  "consultancy": {
+    "metaTitle": "Consultancy: we do it for you",
+    "metaDescription": "Not technical, or need something our packages don't cover? Tell us on WhatsApp. We send a proposal and quotation, then get the work done for you.",
+    "eyebrow": "HelaVoice consultancy",
+    "bannerTitle": "Need something our packages don't cover? We'll do it for you.",
+    "bannerBody": "For content creators, Singlish enthusiasts and small teams. Tell us what you need on WhatsApp and we'll send a proposal and quotation.",
+    "bannerCta": "See how we can help",
+    "title": "We'll do it for you",
+    "lead": "You don't need to be technical, and your idea doesn't have to fit one of our packages. Tell us what you need. We'll write a proposal and quotation, then get the work done for you.",
+    "servicesTitle": "What we can help with",
+    "services": [
+      {
+        "title": "Large transcription jobs",
+        "desc": "Hours of Sinhala recordings transcribed in one go, delivered as clean documents."
+      },
+      {
+        "title": "Video subtitles",
+        "desc": "Sinhala subtitles for your videos, prepared and checked by us."
+      },
+      {
+        "title": "Sinhala voice-overs",
+        "desc": "Text to speech for your content, with the voice and pacing that suits it."
+      },
+      {
+        "title": "Singlish to Sinhala",
+        "desc": "Help using our Singlish typing tools for your writing and your workflow."
+      },
+      {
+        "title": "Scanned pages and old documents",
+        "desc": "Books, letters and printed pages turned into text you can edit."
+      },
+      {
+        "title": "Something else",
+        "desc": "A workflow of your own, or connecting HelaVoice to your team's tools through our API. Tell us what you have in mind."
+      }
+    ],
+    "stepsTitle": "How it works",
+    "steps": [
+      {
+        "title": "Message us on WhatsApp",
+        "desc": "Tell us what you need in a few lines."
+      },
+      {
+        "title": "We understand your need",
+        "desc": "We ask what we need to know and look at a sample of your material."
+      },
+      {
+        "title": "Proposal and quotation",
+        "desc": "We send what we'll do, how long it takes and what it costs."
+      },
+      {
+        "title": "We do the work",
+        "desc": "Once you accept the quotation, we get it done and hand it over."
+      }
+    ],
+    "ctaTitle": "Tell us what you need",
+    "ctaBody": "Send a WhatsApp message with a few lines about your project. We'll reply, ask anything we need, and send a proposal and quotation. The decision is yours.",
+    "ctaButton": "Chat on WhatsApp",
+    "prefill": "Hi HelaVoice, I'd like help with a project (consultancy): ",
+    "footerLink": "Consultancy"
   }
 }

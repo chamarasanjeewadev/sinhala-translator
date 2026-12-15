@@ -27,6 +27,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: '/sinhala-voice-clone', priority: 0.9, changeFrequency: 'weekly' },
     { path: '/sinhala-scan-to-text', priority: 0.9, changeFrequency: 'weekly' },
     { path: '/qr-code-generator',  priority: 0.9, changeFrequency: 'weekly'  },
+    { path: '/consultancy',   priority: 0.7, changeFrequency: 'monthly' },
     { path: '/pricing',        priority: 0.9, changeFrequency: 'weekly'  },
     { path: '/reviews',        priority: 0.6, changeFrequency: 'monthly' },
     { path: '/blog',           priority: 0.8, changeFrequency: 'daily'   },

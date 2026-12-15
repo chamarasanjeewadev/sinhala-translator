@@ -557,6 +557,21 @@ export default async function LandingPage({ params }: Props) {
         </div>
       </section>
 
+      {/* ── Consultancy: for people who want it done for them ── */}
+      <section className="hv-section hv-band-night">
+        <div className="container hv-close__grid">
+          <div>
+            <p className="hv-eyebrow">{dict.consultancy.eyebrow}</p>
+            <h2>{dict.consultancy.bannerTitle}</h2>
+            <p className="lead" style={{ marginTop: "var(--space-md)" }}>{dict.consultancy.bannerBody}</p>
+          </div>
+          <Link href={lp("/consultancy")} className="hv-btn hv-btn--primary" style={{ justifySelf: "end" }}>
+            {dict.consultancy.bannerCta}
+            <ArrowRight aria-hidden width={18} height={18} />
+          </Link>
+        </div>
+      </section>
+
       {/* ── Questions as rows ── */}
       {faqItems.length > 0 ? (
         <section id="faq" className="hv-section" style={{ scrollMarginTop: "4rem" }}>

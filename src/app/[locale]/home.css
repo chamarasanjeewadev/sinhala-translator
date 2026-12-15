@@ -540,3 +540,5 @@ a.hv-tile:focus-visible { outline: 2px solid var(--color-violet); outline-offset
 	.hv-table td:last-child { grid-column: 1 / -1; text-align: left; margin-top: var(--space-xs); }
 	.hv-table td:last-child .hv-btn { width: 100%; }
 }
+
+.hv-eyebrow { font-size: 0.875rem; font-weight: 600; margin-bottom: var(--space-sm); color: var(--color-on-night-muted); }
