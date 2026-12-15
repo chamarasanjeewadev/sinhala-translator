@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Download, FileText, ImagePlus, Loader2, ScanText, Volume2, Languages, X } from "lucide-react";
 import { toast } from "sonner";
@@ -13,8 +12,7 @@ import { writeHandoffText } from "@/lib/handoff";
 import { registerSnapshotSource, takeSnapshot } from "@/lib/tool-snapshot";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { AuthLink } from "@/components/auth-link";
-import { PricingBuyButton } from "@/components/pricing-buy-button";
-import { CREDIT_PACKAGES } from "@/lib/constants";
+import { PaywallBuy } from "@/components/paywall-buy";
 import { SCAN_MAX_PAGES, isScanMime, trimForTts } from "@/lib/scan-to-text";
 import { TTS_MAX_CHARS } from "@/lib/text-to-speech";
 
@@ -22,7 +20,7 @@ export type ScanToolLabels = Record<
   | "drop" | "dropHint" | "addMore" | "tooManyPages" | "unsupportedImage" | "unreadableImage" | "remove" | "page"
   | "extract" | "extracting" | "editPage" | "combined" | "copy" | "copied" | "download" | "listen" | "translate"
   | "truncated" | "hintAnon" | "hintFree" | "hintPaid" | "loginTitle" | "loginBody" | "signUp" | "logIn"
-  | "noCredits" | "buyCredits" | "buyStarter" | "seeAllPrices" | "noTextFound" | "rateLimited" | "failed" | "serviceBusy" | "stopped"
+  | "noCredits" | "buyCredits" | "noTextFound" | "rateLimited" | "failed" | "serviceBusy" | "stopped"
   | "done" | "doneFree",
   string
 >;
@@ -40,8 +38,6 @@ type Page = {
 const focus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7cc3dd]";
 const pill = `inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${focus}`;
 let nextId = 1;
-// Out-of-credits prompt offers the cheapest pack; price and size come from CREDIT_PACKAGES.
-const STARTER = CREDIT_PACKAGES.reduce((a, b) => (b.price < a.price ? b : a));
 
 /** A preview URL for a saved page, so the existing revokeObjectURL clean-up keeps working. */
 function previewFromBase64(b64: string): string {
@@ -55,14 +51,12 @@ export function ScanTool({
   labels: l,
   signupHref,
   loginHref,
-  pricingHref,
   listenHref,
   translateHref,
 }: {
   labels: ScanToolLabels;
   signupHref: string;
   loginHref: string;
-  pricingHref: string;
   listenHref: string;
   translateHref: string;
 }) {
@@ -330,15 +324,8 @@ export function ScanTool({
           ) : (
             <>
               <p className="font-semibold">{l.noCredits}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <PricingBuyButton
-                  packageId={STARTER.id}
-                  label={l.buyStarter.replace("{credits}", String(STARTER.credits)).replace("{price}", STARTER.priceDisplay)}
-                  className={`${pill} hero-primary-button text-white`}
-                />
-                <Link href={pricingHref} className="font-semibold text-ink underline underline-offset-4 hover:text-ink/70">
-                  {l.seeAllPrices}
-                </Link>
+              <div className="mt-3">
+                <PaywallBuy className={`${pill} hero-primary-button text-white`} onPaid={() => setGate(null)} />
               </div>
             </>
           )}

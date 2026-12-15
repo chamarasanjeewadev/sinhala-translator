@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { Check, Download, Loader2, Pause, Play, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { useSinglishTyping } from "@/components/singlish/use-singlish-typing";
@@ -13,8 +12,7 @@ import { readHandoffText } from "@/lib/handoff";
 import { registerSnapshotSource, takeSnapshot } from "@/lib/tool-snapshot";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { AuthLink } from "@/components/auth-link";
-import { PricingBuyButton } from "@/components/pricing-buy-button";
-import { CREDIT_PACKAGES } from "@/lib/constants";
+import { PaywallBuy, usePaywallPack } from "@/components/paywall-buy";
 import {
   CUSTOM_VOICE,
   DEFAULT_TTS_VOICE,
@@ -34,15 +32,13 @@ export type TtsToolLabels = Record<
   | "download" | "chars" | "hintAnon" | "hintFree" | "hintPaid" | "cost" | "resultFree" | "resultCharged"
   | "loginTitle" | "loginBody" | "signUp" | "logIn" | "noCredits" | "buyCredits" | "tooLong"
   | "rateLimited" | "failed" | "serviceBusy"
-  | "noCreditsBody" | "buyStarter" | "seeAllPrices"
+  | "noCreditsBody"
   | "tryExample" | "voiceHint" | "previewVoice" | "stopPreview" | "play" | "pause" | "seek"
   | "female" | "male",
   string
 >;
 
 
-// Out-of-credits prompt offers the cheapest pack; price and size come from CREDIT_PACKAGES.
-const STARTER = CREDIT_PACKAGES.reduce((a, b) => (b.price < a.price ? b : a));
 type Status = { signedIn: boolean; freeCharsLeft: number; credits: number; customVoice: boolean; canCreateVoice: boolean; voicePaused: boolean };
 
 // One colour pair per voice so each one is recognisable at a glance.
@@ -130,6 +126,7 @@ export function TtsTool({
 
   const count = text.trim().length;
   const overLimit = count > TTS_MAX_CHARS;
+  const paywall = usePaywallPack();
   const charge = status?.signedIn ? ttsCharge(count, TTS_FREE_CHARS - status.freeCharsLeft) : null;
   const progress = time.dur ? time.cur / time.dur : 0;
 
@@ -529,19 +526,18 @@ export function TtsTool({
                 <p className="font-semibold">{l.noCredits}</p>
                 <p className="mt-1 text-ink/70">
                   {l.noCreditsBody
-                    .replace("{credits}", String(STARTER.credits))
-                    .replace("{price}", STARTER.priceDisplay)
-                    .replace("{chars}", (STARTER.credits * TTS_CHARS_PER_CREDIT).toLocaleString("en-US"))}
+                    .replace("{credits}", String(paywall.pack.credits))
+                    .replace("{price}", paywall.price)
+                    .replace("{chars}", (paywall.pack.credits * TTS_CHARS_PER_CREDIT).toLocaleString("en-US"))}
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-3">
-                  <PricingBuyButton
-                    packageId={STARTER.id}
-                    label={l.buyStarter.replace("{credits}", String(STARTER.credits)).replace("{price}", STARTER.priceDisplay)}
+                <div className="mt-3">
+                  <PaywallBuy
                     className={`${pill} hero-primary-button text-white`}
+                    onPaid={() => {
+                      setGate(null);
+                      void loadStatus();
+                    }}
                   />
-                  <Link href={pricingHref} className="font-semibold text-ink underline underline-offset-4 hover:text-ink/70">
-                    {l.seeAllPrices}
-                  </Link>
                 </div>
               </>
             )}

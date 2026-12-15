@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import {
   ArrowLeftRight,
   Check,
@@ -25,8 +24,7 @@ import { readHandoffText } from "@/lib/handoff";
 import { registerSnapshotSource, takeSnapshot } from "@/lib/tool-snapshot";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { AuthLink } from "@/components/auth-link";
-import { PricingBuyButton } from "@/components/pricing-buy-button";
-import { CREDIT_PACKAGES } from "@/lib/constants";
+import { PaywallBuy } from "@/components/paywall-buy";
 import { textLimitFor, SPEECH_TEXT_LIMIT } from "@/lib/text-translate";
 
 export type TranslatorDirection = "en-si" | "si-en";
@@ -38,13 +36,11 @@ export type TranslatorToolLabels = Record<
   | "singlishOn" | "singlishOff" | "previewIdle"
   | "speak" | "stopRecording" | "uploadAudio" | "processingAudio" | "audioHint" | "audioLoginTitle"
   | "audioLoginBody" | "signUp" | "logIn" | "noCredits" | "buyCredits" | "micDenied" | "noSpeech"
-  | "audioTooLong" | "heard" | "buyStarter" | "seeAllPrices",
+  | "audioTooLong" | "heard",
   string
 >;
 
 const MAX_AUDIO_SECONDS = 120;
-// Out-of-credits prompt offers the cheapest pack; price and size come from CREDIT_PACKAGES.
-const STARTER = CREDIT_PACKAGES.reduce((a, b) => (b.price < a.price ? b : a));
 
 type ApiError = { error?: string; code?: string; limit?: number };
 type TextResponse = ApiError & { translation?: string };
@@ -70,13 +66,11 @@ export function TranslatorTool({
   initialDirection,
   signupHref,
   loginHref,
-  pricingHref,
 }: {
   labels: TranslatorToolLabels;
   initialDirection: TranslatorDirection;
   signupHref: string;
   loginHref: string;
-  pricingHref: string;
 }) {
   const [direction, setDirection] = useState<TranslatorDirection>(initialDirection);
   const [source, setSource] = useState("");
@@ -571,15 +565,8 @@ export function TranslatorTool({
           ) : (
             <>
               <p className="font-semibold">{l.noCredits}</p>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <PricingBuyButton
-                  packageId={STARTER.id}
-                  label={l.buyStarter.replace("{credits}", String(STARTER.credits)).replace("{price}", STARTER.priceDisplay)}
-                  className={`${pill} bg-ink text-ink hover:opacity-90`}
-                />
-                <Link href={pricingHref} className="font-semibold text-ink underline underline-offset-4 hover:opacity-70">
-                  {l.seeAllPrices}
-                </Link>
+              <div className="mt-3">
+                <PaywallBuy className={`${pill} bg-ink text-white hover:opacity-90`} onPaid={() => setAudioGate(null)} />
               </div>
             </>
           )}

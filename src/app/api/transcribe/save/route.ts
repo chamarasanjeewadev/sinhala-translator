@@ -23,6 +23,8 @@ export async function POST(request: Request) {
     isPartial: boolean;
     hasTimestamps?: boolean;
     isConversation?: boolean;
+    /** Set when a partial run was continued: that transcript is updated instead of adding a second one. */
+    transcriptionId?: string;
   };
   try {
     body = await request.json();
@@ -43,6 +45,20 @@ export async function POST(request: Request) {
       { error: "Missing transcription text" },
       { status: 400 }
     );
+  }
+
+  if (typeof body.transcriptionId === "string") {
+    const { data: updated, error: updateError } = await supabase
+      .from("transcriptions")
+      .update({ transcription_text: normalizedText, credits_used: creditsUsed, is_partial: isPartial })
+      .eq("id", body.transcriptionId)
+      .eq("user_id", user.id)
+      .eq("is_deleted", false)
+      .select("id")
+      .maybeSingle();
+    if (updated) return privateJson({ transcriptionId: updated.id });
+    // Deleted meanwhile, or the update failed: the text is paid for, so save it as a new transcript.
+    if (updateError) console.error("Failed to update partial transcription:", updateError);
   }
 
   const { data, error } = await supabase

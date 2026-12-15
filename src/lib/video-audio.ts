@@ -14,10 +14,12 @@ import type { AudioChunk } from "./types";
  * OfflineAudioContext. Fallback path is the existing chunkAudio(), which
  * decodes the whole file at once via decodeAudioData — fine on desktop, risky
  * for large files, but better than failing on browsers without WebCodecs.
+ *
+ * `maxChunks` stops the streaming path early; the fallback still returns every chunk.
  */
-export async function extractAudioChunks(file: Blob): Promise<AudioChunk[]> {
+export async function extractAudioChunks(file: Blob, maxChunks = Infinity): Promise<AudioChunk[]> {
   try {
-    const chunks = await extractWithMediabunny(file);
+    const chunks = await extractWithMediabunny(file, maxChunks);
     if (chunks.length > 0) return chunks;
   } catch (err) {
     console.warn(
@@ -46,7 +48,7 @@ export function getVideoDuration(source: Blob): Promise<number> {
   });
 }
 
-async function extractWithMediabunny(file: Blob): Promise<AudioChunk[]> {
+async function extractWithMediabunny(file: Blob, maxChunks: number): Promise<AudioChunk[]> {
   const { Input, BlobSource, AudioSampleSink, ALL_FORMATS } = await import(
     "mediabunny"
   );
@@ -110,6 +112,7 @@ async function extractWithMediabunny(file: Blob): Promise<AudioChunk[]> {
       } finally {
         sample.close();
       }
+      if (chunks.length >= maxChunks) return chunks;
     }
     await flush();
 

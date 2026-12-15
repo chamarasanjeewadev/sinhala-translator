@@ -9,6 +9,7 @@ import {
 } from "react";
 import { ArrowLeft, Download, Languages, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
+import { PaywallBuy } from "@/components/paywall-buy";
 import { LocaleLink } from "@/components/locale-link";
 import { VideoPreview } from "./video-preview";
 import { SegmentList } from "./segment-list";
@@ -157,6 +158,14 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
     },
     [segments.length, project.credits_used, project.video_duration_seconds, stopIfAlreadyGenerated, d.generationFailed]
   );
+
+  const refreshCredits = useCallback(async () => {
+    const res = await fetch("/api/credits").catch(() => null);
+    if (!res?.ok) return;
+    const { credits: now } = (await res.json()) as { credits: number };
+    setCredits(now);
+    setAnalyzeResult((r) => r && { ...r, currentCredits: now, canProceed: now >= r.requiredCredits });
+  }, []);
 
   // On mount, pick up the file handed over from the project-list page.
   useEffect(() => {
@@ -676,16 +685,16 @@ export function SubtitleEditor({ project, initialCredits }: SubtitleEditorProps)
                 </button>
               </div>
             ) : (
-              <div className="flex gap-3">
-                <LocaleLink
-                  href="/pricing"
-                  className="hero-primary-button flex-1 rounded-xl px-4 py-2.5 text-sm font-semibold text-white text-center"
-                >
-                  {d.buyCredits}
-                </LocaleLink>
+              <div className="space-y-4">
+                <PaywallBuy
+                  need={analyzeResult.requiredCredits - analyzeResult.currentCredits}
+                  className="hero-primary-button rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
+                  onPaid={refreshCredits}
+                  keepPage
+                />
                 <button
                   onClick={() => setGenState("idle")}
-                  className="flex-1 rounded-xl px-4 py-2.5 text-sm font-medium bg-white/60 hover:bg-white/80 transition-colors"
+                  className="w-full rounded-xl px-4 py-2.5 text-sm font-medium bg-white/60 hover:bg-white/80 transition-colors"
                 >
                   {d.cancel}
                 </button>

@@ -4,9 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useDictionary } from "@/lib/i18n/dictionary-context";
 import { t } from "@/lib/i18n/utils";
-import { QR_IMAGES } from "@/lib/qr-pay";
+import { QR_IMAGES, lkrPrice } from "@/lib/qr-pay";
 import type { CreditPackage } from "@/lib/types";
-import { BTN_PRIMARY, BTN_SECONDARY, lkrPrice } from "./pricing-content";
+
+export const BTN_PRIMARY =
+  "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-ink px-3 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-ink-2 active:translate-y-px disabled:opacity-60";
+export const BTN_SECONDARY =
+  "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-ink/15 bg-white px-3 text-sm font-semibold text-ink transition-[border-color,transform] hover:border-ink/35 active:translate-y-px disabled:opacity-60";
 
 // Every key the claim route can return; anything else (or no JSON at all) shows qrError.
 const KEYS = ["qrGranted", "qrPending", "qrDuplicate", "qrUnchecked", "qrBlocked", "qrBadReference", "qrSignIn", "qrTooMany", "qrError"];

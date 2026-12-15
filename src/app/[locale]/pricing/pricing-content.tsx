@@ -10,22 +10,16 @@ import { useLocale } from "@/lib/i18n/locale-context";
 import { localePath, t } from "@/lib/i18n/utils";
 import { createClient } from "@/lib/supabase/client";
 import { PAYHERE_ENABLED } from "@/lib/payhere-mode";
-import { QR_IMAGES, QR_PAY_ENABLED } from "@/lib/qr-pay";
+import { QR_IMAGES, QR_PAY_ENABLED, lkrPrice, prefersRupees } from "@/lib/qr-pay";
 import { isChristmasSeason } from "@/lib/festive";
 import type { CreditPackage } from "@/lib/types";
-import { QrPayDialog } from "./qr-pay-dialog";
+import { BTN_PRIMARY, BTN_SECONDARY, QrPayDialog } from "@/components/qr-pay-dialog";
 import { toast } from "sonner";
 import { Check, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { ToolCostTable } from "@/components/tool-cost-table";
 import { CHUNK_MINUTES } from "@/components/tool-catalog";
 import type { User } from "@supabase/supabase-js";
-
-export const BTN_PRIMARY =
-  "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-ink px-3 text-sm font-semibold text-white transition-[background-color,transform] hover:bg-ink-2 active:translate-y-px disabled:opacity-60";
-export const BTN_SECONDARY =
-  "inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-ink/15 bg-white px-3 text-sm font-semibold text-ink transition-[border-color,transform] hover:border-ink/35 active:translate-y-px disabled:opacity-60";
-export const lkrPrice = (lkr: number) => `Rs ${lkr.toLocaleString("en-US")}`;
 
 export function PricingContent({
   freeTier,
@@ -55,12 +49,7 @@ export function PricingContent({
   }, []);
   useEffect(() => {
     if (!PAYHERE_ENABLED && !QR_PAY_ENABLED) return;
-    let saved: string | null = null;
-    try {
-      saved = localStorage.getItem("hv_currency");
-    } catch {}
-    const inLk = locale === "si" || Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Colombo";
-    setCurrency(saved === "usd" || saved === "lkr" ? saved : inLk ? "lkr" : "usd");
+    setCurrency(prefersRupees(locale) ? "lkr" : "usd");
   }, [locale]);
   const chooseCurrency = (c: "usd" | "lkr") => {
     setCurrency(c);

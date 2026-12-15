@@ -1,5 +1,8 @@
 // Pay by bank QR (LankaQR). Client-safe: the pricing dialog and the claim route both use it.
 
+import { CREDIT_PACKAGES } from "./constants";
+import type { CreditPackage } from "./types";
+
 // "on" shows "Scan & pay" and opens /api/qr-pay/*; anything else hides it and the route 404s.
 // next.config.ts inlines it at BUILD time like NEXT_PUBLIC_PAYHERE_MODE, so switching it means a rebuild.
 export const QR_PAY_ENABLED = process.env.NEXT_PUBLIC_QR_PAY === "on";
@@ -41,4 +44,22 @@ export function claimOutcome(rpc: { success: boolean; status?: string; error_cod
     default:
       return { http: 500, key: "qrError" };
   }
+}
+
+export const lkrPrice = (lkr: number) => `Rs ${lkr.toLocaleString("en-US")}`;
+
+/** Smallest pack with at least `need` credits; the biggest one when none is enough. */
+export function packFor(need: number): CreditPackage {
+  const bySize = [...CREDIT_PACKAGES].sort((a, b) => a.credits - b.credits);
+  return bySize.find((p) => p.credits >= need) ?? bySize[bySize.length - 1];
+}
+
+/** Browser only. The currency picked on /pricing wins; otherwise Sinhala pages and Sri Lankan clocks get rupees. */
+export function prefersRupees(locale: string): boolean {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem("hv_currency");
+  } catch {}
+  if (saved === "usd" || saved === "lkr") return saved === "lkr";
+  return locale === "si" || Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Colombo";
 }

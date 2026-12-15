@@ -18,6 +18,7 @@ export const PROBLEM_EVENTS = new Set([
   "scan_gate",
   "translator_audio_gate",
   "checkout_cancelled",
+  "qr_pay_open",
 ]);
 
 /** One feature vocabulary for client event names, explicit `feature` params and server route names. */
@@ -27,6 +28,7 @@ export function featureOf(name: string): string {
   if (/^subtitle/.test(name)) return "subtitles";
   if (/^scan/.test(name)) return "scan";
   if (/translat/.test(name)) return "translate";
+  if (/^qr_pay/.test(name)) return "qr_pay"; // same feature as the server's qr_claim_refused rows
   return name.split(/[_/:]/)[0] || "other";
 }
 

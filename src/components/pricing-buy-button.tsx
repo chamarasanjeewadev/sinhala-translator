@@ -13,6 +13,8 @@ type PricingBuyButtonProps = {
   packageId: string;
   label: string;
   className: string;
+  /** Open Stripe in a new tab so the page (and a picked file) stays. */
+  newTab?: boolean;
 };
 
 /**
@@ -20,7 +22,7 @@ type PricingBuyButtonProps = {
  * the /pricing page: signed-in users go straight to Stripe checkout, everyone
  * else is sent to signup with the chosen package so checkout resumes afterward.
  */
-export function PricingBuyButton({ packageId, label, className }: PricingBuyButtonProps) {
+export function PricingBuyButton({ packageId, label, className, newTab = false }: PricingBuyButtonProps) {
   const dict = useDictionary();
   const locale = useLocale();
   const d = dict.pricing;
@@ -55,6 +57,8 @@ export function PricingBuyButton({ packageId, label, className }: PricingBuyButt
     }
     setLoading(true);
     trackBeginCheckout(packageId);
+    // Opened before the fetch: browsers block a popup that comes after an await.
+    const tab = newTab ? window.open("", "_blank") : null;
     try {
       const res = await fetch("/api/stripe/checkout", {
         method: "POST",
@@ -64,14 +68,16 @@ export function PricingBuyButton({ packageId, label, className }: PricingBuyButt
       const data: { url?: string; error?: string; errorKey?: string; errorCode?: string } =
         await res.json();
       if (data.url) {
-        window.location.href = data.url;
+        (tab ?? window).location.href = data.url;
       } else {
+        tab?.close();
         toast.error(
           stripeErrorText(data.errorKey, data.errorCode, data.error) || d.checkoutError,
           { duration: 12000 }
         );
       }
     } catch {
+      tab?.close();
       toast.error(d.genericError);
     } finally {
       setLoading(false);

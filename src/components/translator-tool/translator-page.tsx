@@ -143,7 +143,6 @@ export async function TranslatorPage({
           initialDirection={direction}
           signupHref={lp("/signup")}
           loginHref={lp("/login")}
-          pricingHref={lp("/pricing")}
         />
         <p className="mt-4 text-center text-sm">
           <Link href={lp(page.otherPath)} className="text-leaf hover:text-ink underline-offset-4 hover:underline">
