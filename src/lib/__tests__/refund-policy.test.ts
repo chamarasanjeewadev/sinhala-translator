@@ -16,5 +16,6 @@ describe("refund policy page", () => {
     const [section] = refundContent.si.sections;
     expect(section.heading).toBe("ක්‍රෙඩිට් සහ ගෙවීම්");
     expect(section.body.join(" ")).toContain("ආපසු ගෙවනු නොලැබේ");
+    expect(section).toBe(termsContent.si.sections[2]);
   });
 });
