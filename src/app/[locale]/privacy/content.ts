@@ -2,7 +2,7 @@ import type { LegalDoc } from "@/components/legal-page";
 
 const en: LegalDoc = {
   title: "Privacy Policy",
-  updated: "Last updated: September 23, 2026",
+  updated: "Last updated: December 15, 2026",
   intro: [
     "HelaVoice (\"we\", \"us\") provides Sinhala audio transcription and translation through the helavoice.lk website and the HelaVoice mobile app (together, the \"Service\"). This policy explains what data we collect, how we use it, and the choices you have.",
   ],
@@ -11,7 +11,7 @@ const en: LegalDoc = {
       heading: "Information we collect",
       body: [
         "Account information: your email address, and your name if you sign in with Google or Apple. We use this to create and secure your account.",
-        "Audio you record or upload: audio is transmitted securely to our servers and to Google's Gemini API to produce a transcription. We do not keep a copy of your audio after transcription is complete.",
+        "Content you send to our AI features: audio you record or upload, text you type or paste, and images of pages you scan. This content is transmitted securely to our servers and on to Google's Gemini AI service to produce your transcription, translation, spoken audio or scanned text (see \"Use of Google AI\" below). We do not keep a copy of your audio or scanned images after the result is produced. On video subtitles, the video stays on your device and only its audio is sent.",
         "Transcripts and translations: the text results of your transcriptions and any translations or edits you make are stored in your account so you can access them later.",
         "Purchase and credit history: records of credit purchases and credit usage. Payments are processed by Stripe (web) or Apple (iOS app); we never see or store your full card details.",
         "Technical usage data: basic processing metadata such as audio duration and API token counts, used for cost monitoring and abuse prevention. We also use Google Analytics through Google Tag to understand aggregate website usage, including interactions with free tools such as the QR code generator.",
@@ -29,14 +29,21 @@ const en: LegalDoc = {
       heading: "Third-party processors",
       body: [
         "We rely on a small number of service providers to operate the Service, each processing data on our behalf: Supabase (authentication and database hosting), Google (Gemini API for transcription and translation, and Google Analytics for website usage analytics), Cloudflare (hosting and content delivery), Stripe (web payments), Apple and RevenueCat (iOS in-app purchases).",
-        "Audio sent to Google's Gemini API is processed to generate your transcription and is subject to Google's API data-handling commitments.",
+      ],
+    },
+    {
+      heading: "Use of Google AI",
+      body: [
+        "Our transcription, translation, live interpreter, text-to-speech and scan-to-text features are powered by Google's Gemini, a third-party generative AI service. When you use one of them, the audio, text or image you submit is sent to Google to be processed and the result comes back to you. The mobile app also tells you this on its welcome screen before you sign up.",
+        "Google processes this content under its Gemini API terms and data-handling commitments. We send only what the feature needs, and we do not use your content to train AI models. Please do not submit content you are not comfortable having processed by Google's AI, and note that recordings of other people may require their consent.",
       ],
     },
     {
       heading: "Data retention",
       body: [
-        "Audio recordings are processed transiently and are not retained after transcription. Transcripts, translations, account details and purchase history are kept until you delete them or delete your account.",
-        "When you delete a transcription, it is removed from your library immediately. When you delete your account, your account data, transcripts and credit history are permanently deleted; residual copies in encrypted backups are purged within 30 days.",
+        "Audio recordings and scanned images are processed transiently and are not retained after the result is produced. Transcripts, translations, account details and purchase history are kept until you delete them or delete your account.",
+        "When you delete a transcription, it disappears from your library immediately. It is flagged as deleted rather than erased straight away, so a copy may remain in our database until you delete your account. When you delete your account, your account data, transcripts and credit history are permanently deleted; residual copies in encrypted backups are purged within 30 days.",
+        "Records of payments you made are kept after account deletion with your identity removed, because we need them for accounting and tax purposes.",
       ],
     },
     {
@@ -76,7 +83,7 @@ const en: LegalDoc = {
 
 const si: LegalDoc = {
   title: "පෞද්ගලිකත්ව ප්‍රතිපත්තිය",
-  updated: "අවසන් යාවත්කාලීනය: 2026 සැප්තැම්බර් 23",
+  updated: "අවසන් යාවත්කාලීනය: 2026 දෙසැම්බර් 15",
   intro: [
     "HelaVoice (\"අපි\") helavoice.lk වෙබ් අඩවිය සහ HelaVoice ජංගම යෙදුම හරහා සිංහල ශ්‍රව්‍ය පිටපත් කිරීමේ සහ පරිවර්තන සේවාවක් (\"සේවාව\") සපයයි. මෙම ප්‍රතිපත්තියෙන් අප එකතු කරන දත්ත, ඒවා භාවිතා කරන ආකාරය සහ ඔබට ඇති තේරීම් පැහැදිලි කෙරේ.",
   ],
@@ -85,7 +92,7 @@ const si: LegalDoc = {
       heading: "අප එකතු කරන තොරතුරු",
       body: [
         "ගිණුම් තොරතුරු: ඔබගේ විද්‍යුත් තැපැල් ලිපිනය සහ Google හෝ Apple හරහා පුරනය වන විට ඔබගේ නම. මේවා ඔබගේ ගිණුම සෑදීමට සහ ආරක්ෂා කිරීමට භාවිතා කෙරේ.",
-        "ඔබ පටිගත කරන හෝ උඩුගත කරන ශ්‍රව්‍ය: පිටපතක් සෑදීම සඳහා ශ්‍රව්‍ය දත්ත ආරක්ෂිතව අපගේ සේවාදායක වෙත සහ Google Gemini API වෙත යවනු ලැබේ. පිටපත් කිරීම අවසන් වූ පසු ඔබගේ ශ්‍රව්‍ය පටිගත කිරීම් අප ළඟ තබා නොගනිමු.",
+        "ඔබ AI විශේෂාංග වෙත යවන අන්තර්ගතය: ඔබ පටිගත කරන හෝ උඩුගත කරන ශ්‍රව්‍ය, ඔබ ටයිප් කරන හෝ ඇලවෙන පෙළ සහ ඔබ ස්කෑන් කරන පිටු රූප. පිටපත, පරිවර්තනය, කටහඬ හෝ ස්කෑන් කළ පෙළ සෑදීම සඳහා මේවා ආරක්ෂිතව අපගේ සේවාදායක වෙත සහ Google Gemini AI සේවාව වෙත යවනු ලැබේ (පහත \"Google AI භාවිතය\" බලන්න). ප්‍රතිඵලය සෑදූ පසු ඔබගේ ශ්‍රව්‍ය හෝ ස්කෑන් රූප අප ළඟ තබා නොගනිමු. වීඩියෝ උපශීර්ෂවල දී වීඩියෝව ඔබගේ උපාංගයේම පවතින අතර එහි ශ්‍රව්‍යය පමණක් යවනු ලැබේ.",
         "පිටපත් සහ පරිවර්තන: ඔබගේ පිටපත්, පරිවර්තන සහ සංස්කරණ ඔබට පසුව ලබා ගත හැකි වන පරිදි ඔබගේ ගිණුමේ ගබඩා කෙරේ.",
         "මිලදී ගැනීම් සහ ක්‍රෙඩිට් ඉතිහාසය: ක්‍රෙඩිට් මිලදී ගැනීම් සහ භාවිත වාර්තා. ගෙවීම් Stripe (වෙබ්) හෝ Apple (iOS යෙදුම) මගින් සිදු කෙරෙන අතර ඔබගේ සම්පූර්ණ කාඩ්පත් විස්තර අප කිසි විටෙක නොදකිමු, ගබඩා නොකරමු.",
         "තාක්ෂණික භාවිත දත්ත: පිරිවැය නිරීක්ෂණය සහ අවභාවිත වැළැක්වීම සඳහා ශ්‍රව්‍ය කාලසීමාව වැනි මූලික දත්ත. QR කේත ජනකය වැනි නොමිලේ මෙවලම් භාවිතා කරන ආකාරය ඇතුළුව වෙබ් අඩවියේ සමස්ත භාවිතය තේරුම් ගැනීමට අප Google Tag හරහා Google Analytics ද භාවිතා කරමු.",
@@ -106,10 +113,18 @@ const si: LegalDoc = {
       ],
     },
     {
+      heading: "Google AI භාවිතය",
+      body: [
+        "අපගේ පිටපත් කිරීම, පරිවර්තනය, සජීවී පරිවර්තක, පෙළ-කථන සහ ස්කෑන්-පෙළ විශේෂාංග ක්‍රියාත්මක වන්නේ තෙවන පාර්ශ්ව generative AI සේවාවක් වන Google Gemini මගිනි. ඒවා භාවිතා කරන විට ඔබ ඉදිරිපත් කරන ශ්‍රව්‍ය, පෙළ හෝ රූපය සැකසීම සඳහා Google වෙත යවනු ලබන අතර ප්‍රතිඵලය ඔබ වෙත ලැබේ. ජංගම යෙදුම ද මෙය ලියාපදිංචි වීමට පෙර ආරම්භක තිරයේදී ඔබට දන්වයි.",
+        "Google මෙම අන්තර්ගතය සකසන්නේ එහි Gemini API නියමයන් යටතේය. අපි විශේෂාංගයට අවශ්‍ය දේ පමණක් යවන අතර ඔබගේ අන්තර්ගතය AI ආකෘති පුහුණු කිරීමට භාවිතා නොකරමු. Google AI මගින් සැකසීම ගැන ඔබට අපහසුතාවක් ඇති අන්තර්ගතය ඉදිරිපත් නොකරන්න. අන් අයගේ හඬ පටිගත කිරීමට ඔවුන්ගේ අවසරය අවශ්‍ය විය හැකිය.",
+      ],
+    },
+    {
       heading: "දත්ත රඳවා තබා ගැනීම",
       body: [
-        "ශ්‍රව්‍ය පටිගත කිරීම් තාවකාලිකව පමණක් සැකසෙන අතර පිටපත් කිරීමෙන් පසු රඳවා නොගැනේ. පිටපත්, පරිවර්තන, ගිණුම් විස්තර සහ මිලදී ගැනීම් ඉතිහාසය ඔබ ඒවා මකන තුරු හෝ ගිණුම මකන තුරු තබා ගැනේ.",
-        "ඔබ ගිණුම මැකූ විට ඔබගේ සියලු දත්ත ස්ථිරවම මැකෙන අතර, සංකේතිත උපස්ථවල ඉතිරි පිටපත් දින 30ක් ඇතුළත ඉවත් කෙරේ.",
+        "ශ්‍රව්‍ය පටිගත කිරීම් තාවකාලිකව පමණක් සැකසෙන අතර ප්‍රතිඵලය සෑදූ පසු රඳවා නොගැනේ. පිටපත්, පරිවර්තන, ගිණුම් විස්තර සහ මිලදී ගැනීම් ඉතිහාසය ඔබ ඒවා මකන තුරු හෝ ගිණුම මකන තුරු තබා ගැනේ.",
+        "ඔබ පිටපතක් මැකූ විට එය ඔබගේ පුස්තකාලයෙන් වහාම අතුරුදහන් වේ. එය වහාම මකා නොදමා මකා ඇති බව සලකුණු කෙරෙන බැවින්, ඔබ ගිණුම මකන තුරු එහි පිටපතක් අපගේ දත්ත සමුදායේ පැවතිය හැකිය. ඔබ ගිණුම මැකූ විට ඔබගේ ගිණුම් දත්ත, පිටපත් සහ ක්‍රෙඩිට් ඉතිහාසය ස්ථිරවම මැකෙන අතර, සංකේතිත උපස්ථවල ඉතිරි පිටපත් දින 30ක් ඇතුළත ඉවත් කෙරේ.",
+        "ගිණුම්කරණ සහ බදු අවශ්‍යතා සඳහා ඔබ කළ ගෙවීම් වාර්තා ඔබගේ අනන්‍යතාව ඉවත් කර ගිණුම මැකීමෙන් පසුවත් තබා ගැනේ.",
       ],
     },
     {
